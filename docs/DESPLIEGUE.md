@@ -2,7 +2,7 @@
 
 ## Entorno local
 
-Se utiliza Node.js 24.x y npm. `.nvmrc` y `package.json` fijan la familia de Node. No se necesitan variables de entorno, claves de API ni base de datos para el prototipo.
+Se utiliza Node.js 24.x y npm. `.nvmrc` y `package.json` fijan la familia de Node. El modo invitado arranca con Vite. Las funciones de cuenta usan las variables de .env.example y la base local documentada abajo.
 
 ```sh
 git clone https://github.com/IBH05/LogicLab.git
@@ -25,20 +25,11 @@ Preview: `http://127.0.0.1:4173`. Es un servidor local de comprobación, no un s
 
 Repositorio existente: https://github.com/IBH05/LogicLab. Es público según la API consultada durante la auditoría. Rama predeterminada remota: `main`. Se conservó el commit inicial `0dff94d1804484efe1d5792c266532b2c090f3a1` al integrar con `git merge --ff-only origin/main`.
 
-Antes de publicar, revisar `git diff --cached`, documentos y metadatos. Los nombres personales en documentos requieren autorización para su exposición pública. Tras aprobación:
-
-```sh
-git fetch origin
-git status
-git log --oneline --graph --all -10
-git push -u origin main
-```
-
-Si el remoto avanzó, integrar con revisión y resolver conflictos; no forzar el push. Utilizar Git Credential Manager o `gh auth login` mediante navegador. Nunca pegar contraseñas ni tokens en el README, terminal compartida o conversación.
+La revisión de estas fases se realiza en sus ramas locales. La publicación y la integración en la rama remota quedan pendientes de autorización.
 
 ## Vercel
 
-Estado de esta entrega: configuración local preparada; publicación y conexión GitHub pendientes de autorización y acceso. `npx --yes vercel whoami` confirmó **Logged out**. Iniciar sesión mediante `npx vercel login`, sin compartir contraseñas ni tokens por chat. No hay navegador conectado disponible para operar la cuenta desde esta sesión. URL de producción: **pendiente de despliegue verificado**.
+La configuración de compilación y la entrada de la API están preparadas para una revisión posterior en Vercel. La compilación verificada se sirve localmente desde Vite.
 
 | Ajuste | Valor |
 |---|---|
@@ -50,12 +41,12 @@ Estado de esta entrega: configuración local preparada; publicación y conexión
 | Build Command | `npm run build` |
 | Output Directory | `dist` |
 | Production Branch | `main` |
-| Variables de entorno | Ninguna |
-| Rewrites | Ninguno: sólo existe `/` |
+| Variables de entorno | DATABASE_URL, DB_DRIVER, APP_ORIGIN, SESSION_DAYS, NODE_ENV |
+| Rutas | SPA por hash y entrada `/api/[[...route]].ts` |
 
 Con autorización de publicación, iniciar sesión en Vercel, revisar si ya existe un proyecto para este repositorio e importarlo sólo si falta. Autorizar la GitHub App para este repositorio, revisar los ajustes anteriores y desplegar. Confirmar en Settings → Git la conexión y `main` como rama de producción. Los pushes/merges a main deben generar producción y las otras ramas previews según la configuración de la cuenta.
 
-No colocar documentos en `public/`. El sitio sólo necesita `dist/`; `.vercelignore` excluye originales, evidencia y documentación de cargas CLI. La configuración debe permitir incluir `evidencia/` en Git sin servirla desde Vercel.
+No colocar documentos en `public/`. Los archivos estáticos salen de `dist/` y las rutas de cuenta usan la función API; `.vercelignore` excluye originales, evidencia y documentación de cargas CLI. La configuración debe permitir incluir `evidencia/` en Git sin servirla desde Vercel.
 
 ## Validación externa requerida
 
@@ -82,3 +73,5 @@ Después de migrar, ejecuta `npm run db:seed`. La siembra carga el banco de ejer
 No hay recuperación automática por correo. Olvidar la contraseña implica perder el acceso hasta que un operador con acceso autorizado a la base ejecute `node --env-file-if-exists=.env scripts/admin-reset-password.mjs <correo>`. La operación revoca todas las sesiones y muestra una contraseña temporal. El correo y el rol son autodeclarados. El rol docente habilita la autoría de ejercicios propios.
 
 El hash Argon2id usa la configuración mínima publicada por [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html). La lista de bloqueo lleva la licencia de SecLists en el servidor. Las llamadas públicas por IP en Vercel toman la [cabecera de la plataforma](https://vercel.com/docs/headers/request-headers) y guardan solo el hash de la dirección.
+
+Para revisar cuentas y autoría en local, mantén `npm run dev:api` en una terminal y `npm run dev` en otra. Usa el origen configurado en APP_ORIGIN. Para probar la compilación en el puerto 4173, incluye `http://127.0.0.1:4173` en APP_ORIGIN o usa el perfil de pruebas de navegador.

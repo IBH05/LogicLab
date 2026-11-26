@@ -8,4 +8,6 @@
 | C | Autoría y compartición por enlace |
 | D | Integración de cuentas, móvil, teclado y accesibilidad |
 
+Las fases 0, A, B, C y D se implementan en ramas locales consecutivas. La rama de la Fase D contiene las anteriores. Los criterios, las verificaciones y los límites se registran en [BITACORA.md](BITACORA.md).
+
 La planificación académica se conserva en [SCRUM.md](SCRUM.md).

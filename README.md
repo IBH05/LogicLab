@@ -38,7 +38,7 @@ El público principal son estudiantes de nivel medio superior y superior en sist
 - Deshacer/rehacer, zoom, acomodo automático, autoguardado en el navegador, y exportar/importar JSON, SVG y PNG.
 - **Ruta de aprendizaje** (pestaña «Ejercicios»): 29 problemas de electrónica digital en 6 unidades ordenadas por dificultad (compuertas, tablas de verdad, expresiones, simplificación, circuitos y NAND/NOR). Cada unidad muestra su progreso; el botón «Continuar» retoma el siguiente ejercicio pendiente y al terminar un ejercicio se ofrece el siguiente. Los tipos son escribir la expresión, simplificar, completar tablas de verdad y armar circuitos con restricciones como «solo NAND, máximo 4 compuertas». La respuesta se verifica por **equivalencia lógica**, no por texto, y ante un error se muestra una fila concreta donde difiere. Incluye pistas progresivas, solución (ver la solución anula el progreso de ese ejercicio) y un generador aleatorio de 3 a 5 variables que queda aparte, en «Práctica libre». El orden es una recomendación: ninguna unidad está bloqueada. El progreso se guarda solo en este navegador.
 
-Límites del editor y de los ejercicios: no hay realimentación (los ciclos se rechazan; solo circuitos combinacionales), no se detectan riesgos (*hazards*) y el retardo se mide en niveles de compuertas, no en tiempo. La estimación de chips no reparte compuertas sobrantes entre tipos distintos. Los símbolos son ANSI/IEEE; no hay símbolos IEC. Los ejercicios de simplificar comparan literales contra una solución obtenida con el mismo algoritmo voraz, por lo que una respuesta con menos literales también se acepta. Los invitados conservan el progreso en este navegador. La API admite cuentas, progreso, circuitos e historial optativo. Los docentes pueden crear ejercicios privados y compartirlos por enlace revocable. En pantallas táctiles el arrastre desde la paleta no está soportado por el navegador: se usa un toque para agregar la compuerta y se arrastra para moverla y cablearla (esa interacción táctil no se ha probado en dispositivos físicos).
+Límites del editor y de los ejercicios: no hay realimentación (los ciclos se rechazan; solo circuitos combinacionales), no se detectan riesgos (*hazards*) y el retardo se mide en niveles de compuertas, no en tiempo. La estimación de chips no reparte compuertas sobrantes entre tipos distintos. Los símbolos son ANSI/IEEE; no hay símbolos IEC. Los ejercicios de simplificar comparan literales contra una solución obtenida con el mismo algoritmo voraz, por lo que una respuesta con menos literales también se acepta. Los invitados conservan el progreso en este navegador. La API admite cuentas, progreso, circuitos e historial optativo. Los docentes pueden crear ejercicios privados y compartirlos por enlace revocable. La paleta usa eventos de puntero para ratón, toque y lápiz. También se puede agregar con un toque y cablear con teclado. Consulta los [atajos y el alcance de accesibilidad](docs/ACCESIBILIDAD.md).
 
 La cobertura voraz **no garantiza un mínimo global**. La referencia de leyes no explica cada paso de una resolución. La exportación DOT es texto; Graphviz no es una dependencia de la aplicación.
 
@@ -118,7 +118,7 @@ LogicLab/
 
 ## Instalación y uso local
 
-Requisitos: Git, Node.js **24.x**, npm y un navegador moderno. No se necesitan secretos ni variables de entorno.
+Requisitos para practicar como invitado: Git, Node.js **24.x**, npm y un navegador moderno. Las cuentas y los ejercicios compartidos requieren la API local y PostgreSQL.
 
 ```sh
 git clone https://github.com/IBH05/LogicLab.git
@@ -127,7 +127,7 @@ npm ci
 npm run dev
 ```
 
-Abrir la URL que muestra Vite, normalmente `http://127.0.0.1:5173`. Hasta publicar esta entrega, el remoto puede contener sólo su README inicial; los archivos preparados ya están disponibles en el directorio local del proyecto.
+Abrir la URL que muestra Vite, normalmente `http://127.0.0.1:5173`. La rama local de la última fase reúne las mejoras del motor, la API y la interfaz.
 
 ### Producción
 
@@ -157,8 +157,8 @@ No se configuró un linter de estilo. Las pruebas no acreditan revisión didáct
 | ID | Requisito | Estado de implementación / validación |
 |---|---|---|
 | RF-01 | Ingresar expresiones lógicas | Implementado; sintaxis y errores cubiertos por pruebas |
-| RF-02 | Simplificación paso a paso | Parcial: resultado simplificado disponible; pasos pendientes |
-| RF-03 | Explicar cada paso | Pendiente; sólo existe referencia de leyes |
+| RF-02 | Simplificación paso a paso | Procedimiento verificado para funciones pequeñas; las grandes muestran cobertura y exactitud |
+| RF-03 | Explicar cada paso | La traza de funciones pequeñas documenta las leyes y el motivo de cada paso |
 | RF-04 | Generar y mostrar tabla de verdad | Tabla virtual hasta 16 variables y exportación CSV hasta 20 |
 | RF-05 | Identificar compuertas lógicas | Implementado en SVG, ASCII y DOT; probado con propagación |
 | RF-06 | Mostrar resultado final | Implementado; validación de equivalencias y flujo de interfaz |
@@ -199,9 +199,15 @@ En `evidencia/documentos/` se conservan sin cambios `Diagramas LogicLab.pdf`, `T
 
 El DOCX inicial exige una base de datos, usuarios, ejercicios, historial y progreso. Esas funciones no existen en el código recibido y necesitan reconciliarse con el alcance posterior sin cuentas. No se considera completa la propuesta académica global.
 
-Mejoras pendientes: trazas educativas para RF-02/RF-03, revisión con estudiantes, definición del alcance persistente, cálculo en Web Worker, presupuestos de tiempo, cobertura más amplia de funciones grandes, accesibilidad manual y pruebas en dispositivos físicos. No hay una licencia del proyecto definida; no se agregó un archivo de licencia ni se concede una licencia por inferencia.
+Validaciones pendientes: revisión didáctica con estudiantes, accesibilidad manual, dispositivos físicos y ejecución de la API en el entorno de publicación. No hay una licencia del proyecto definida; no se agregó un archivo de licencia ni se concede una licencia por inferencia.
 
 
 ## API local en desarrollo
 
 La API está en `server/`. La web para invitados funciona con Vite por sí solo. Para desarrollar las funciones de cuenta, aplica las migraciones y siembra los 29 ejercicios del sistema antes de iniciar la API. Consulta la [instalación de PostgreSQL local](docs/DESPLIEGUE.md#postgresql-local).
+
+### Flujos con cuenta
+
+En `#/acceso` puedes registrarte o entrar. Desde `#/cuenta` puedes importar progreso local, cambiar tus preferencias o contraseña, exportar datos y borrar tu cuenta. El editor guarda y abre circuitos de la cuenta. La calculadora registra operaciones si activas el historial. Una cuenta docente también puede abrir `#/mis-ejercicios`.
+
+Revisa las [fases y sus resultados](docs/BITACORA.md) y los [comandos de pruebas](docs/PRUEBAS.md).

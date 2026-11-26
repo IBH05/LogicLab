@@ -68,3 +68,9 @@ npm run test:e2e
 En Linux/CI usar `npx playwright install --with-deps chromium firefox webkit`. El workflow está preparado pero su ejecución en GitHub está pendiente. Las pruebas escriben resultados en evidencia sin publicarlos automáticamente. Los resultados anteriores se sobrescriben salvo copias archivadas explícitamente.
 
 El script opcional `scripts/audit-documents.py` necesita Python y `pypdf`; se usó el Python empaquetado de Codex con pypdf ya disponible. Python no es una dependencia de ejecución ni del build de LogicLab. La maquetación DOCX no se validó mediante renderizado; los originales no se modificaron.
+
+## Batería de las fases 0 a D
+
+Con Node 24, instala mediante `npm ci`. Para la API apunta DATABASE_URL a logiclab_test y establece DB_DRIVER=pg, SESSION_DAYS=7, NODE_ENV=test y APP_ORIGIN con el origen local. Aplica `npm run db:migrate` y `npm run db:seed`. Ejecuta `npm run test:api`, `npx tsc --noEmit`, `npx vitest run`, `npm run build` y `node scripts/verify-delivery.mjs`.
+
+Con `LOGICLAB_E2E_API=1`, Playwright inicia la API y Vite Preview. Para ejecutar la batería obligatoria usa `npm run test:e2e -- --project=chromium`. El perfil de autoría y cuentas requiere esta variable. Los flujos de invitado se pueden ejecutar con solo la compilación y los navegadores. Consulta los resultados de cada fase en [BITACORA.md](BITACORA.md).

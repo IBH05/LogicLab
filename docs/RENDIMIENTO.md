@@ -28,3 +28,20 @@ v24.13.0 · win32 x64 · 12th Gen Intel(R) Core(TM) i7-1255U
 | 20 | 0.75 | 4970.70 | 5992.01 | heuristico | 0 |
 
 En Chromium, `tests/e2e/minimize.spec.ts` verifica el cancelado durante un cálculo, el reinicio del worker y que la tabla de 65 536 filas mantiene acotada la cantidad de filas montadas. La duración depende de la función y del equipo.
+
+## Comparación directa con la ruta síncrona anterior
+
+Se tomó el archivo de `git show 16910f8:src/logic/boolean.ts` y se ejecutó `calculateExpression` con `Array.from({ length: 12 }, (_, i) => 'V' + i).join('+')` en Node 24.13.0. La misma llamada sobre la versión final produjo una tabla de 4096 filas en ambos casos. Se midió con performance.now() en el equipo de la tabla.
+
+| Implementación | OR de 12 variables |
+| --- | ---: |
+| Commit 16910f8 | 359426.41 ms |
+| Motor v2 con la traza histórica acotada | 521.04 ms |
+
+La referencia de aproximadamente 34 s del plan inicial corresponde a una función sin expresión ni entorno especificados. El OR anterior permite una comparación reproducible y mide el procesamiento síncrono, incluida la tabla. El flujo de la interfaz delega esa carga al worker.
+
+## Carga inicial de Inicio
+
+`npm run build` informó **101.44 kB gzip** del JavaScript inicial en la Fase D. El HTML de dist referencia un solo módulo de entrada. Las rutas de cálculo, editor, práctica, autoría y cuenta, y los workers se cargan bajo demanda. El presupuesto es de 150 kB gzip.
+
+`npm run test:e2e -- --workers=3` midió cinco navegaciones a Vite Preview con contextos nuevos de Chromium 156.0.8078.4 en Windows. La mediana de loadEventEnd fue **84.20 ms** y el máximo **116.60 ms**. La medición corresponde a la máquina local y se ejecutó junto con otras pruebas del navegador. Lighthouse queda pendiente.

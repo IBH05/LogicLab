@@ -1,6 +1,6 @@
 # Arquitectura de LogicLab
 
-LogicLab es una aplicación de una sola página, ejecutada en el navegador. React administra la interfaz original, TypeScript comprueba tipos en modo estricto y Vite transforma el código para producción. Tailwind CSS compila las clases presentes en la interfaz; Lucide React proporciona los iconos. No hay servidor de aplicación, API, autenticación, almacenamiento persistente ni variables de entorno obligatorias.
+LogicLab combina una aplicación React en el navegador, un motor lógico en TypeScript y una API Hono con PostgreSQL. Vite compila la interfaz y los workers. Los flujos para invitados funcionan con almacenamiento local. Las cuentas y los ejercicios compartidos usan /api y la configuración de entorno del servidor.
 
 ## Flujo de procesamiento
 
@@ -9,9 +9,9 @@ flowchart LR
   Entrada[Expresión y teclado] --> Tokenizador
   Tokenizador --> Parser[Parser con precedencia]
   Parser --> AST[Árbol lógico]
-  AST --> Evaluador[Evaluación de combinaciones]
+  AST --> Evaluador[Evaluación por filas o bitsets]
   Evaluador --> Tabla[Tabla de verdad]
-  Tabla --> QM[Quine-McCluskey y cobertura voraz]
+  Tabla --> QM[Minimización exacta acotada o heurística]
   QM --> Formas[SOP y POS]
   Formas --> Universales[NAND y NOR]
   AST --> Circuito[SVG, ASCII y DOT]
@@ -31,7 +31,7 @@ flowchart LR
 | `src/logic/karnaugh.ts` | Disposición en código Gray y grupos de Karnaugh a partir del resultado de Quine-McCluskey |
 | `src/logic/exercises.ts` | Banco de 29 ejercicios, verificación por equivalencia, contraejemplos y generador aleatorio con semilla |
 | `src/logic/path.ts` | Ruta de aprendizaje: 6 unidades ordenadas, progreso por unidad, estado (completada, en curso, pendiente) y siguiente ejercicio recomendado; no depende de React |
-| `src/components/CircuitEditor.tsx` | Lienzo SVG con arrastre, cableado por arrastre o por clic, historial, zoom, importación y exportación |
+| `src/components/CircuitEditor.tsx` | Lienzo SVG con arrastre, cableado con puntero y teclado, historial, zoom, importación y exportación |
 | `src/components/CircuitAnalysis.tsx` | Tabla, expresión, Karnaugh, caminos y costo del circuito dibujado |
 | `src/components/CircuitDiagram.tsx` | Símbolos de compuertas, geometría y cables compartidos por el editor y los diagramas de solo lectura; `CircuitDiagram` dibuja un circuito simulado con interruptores accesibles (teclado: Espacio o Enter) y LED |
 | `src/components/KarnaughView.tsx` | Mapa de Karnaugh reutilizado en la calculadora, el editor y los ejercicios |
@@ -54,7 +54,7 @@ Las constantes 0 y 1 se representan como hojas reservadas del AST y no se cuenta
 
 El motor histórico conserva el procedimiento y las formas universales. El motor v2 evalúa expresiones con bitsets y verifica la cobertura de encendidos y apagados, dejando libres las condiciones X. Intenta cobertura exacta hasta 10 variables dentro del presupuesto de búsqueda. Para funciones mayores o al agotar el presupuesto usa expansión, eliminación de redundancias y reducción. El worker procesa las operaciones de mayor costo y devuelve una cobertura y su estado de exactitud.
 
-Se corrigió la polaridad de los literales NOR derivados del complemento. El resto del algoritmo de simplificación se conserva. No se implementó una traza de transformaciones educativas: RF-02 y RF-03 siguen incompletos.
+Se corrigió la polaridad de los literales NOR derivados del complemento. El resto del algoritmo de simplificación se conserva. La traza educativa verifica cada transformación en expresiones pequeñas. La minimización grande comprueba la cobertura sin ejecutar esa expansión histórica.
 
 ## Editor de circuitos y ejercicios
 
@@ -90,3 +90,9 @@ Las migraciones 0002 a 0004 incorporan sesiones, límites de uso, metadatos de e
 ## Autoría y enlaces
 
 Las definiciones propias se validan en el motor y la base conserva su versión. El autor puede crear, editar, retirar y controlar el código compartido. La búsqueda de ejercicios propios exige el id del autor o el código vigente. El formulario y la vista por enlace reutilizan ExercisePractice para presentar el mismo ejercicio que se usa en la ruta de aprendizaje. El catálogo general solo devuelve ejercicios del sistema.
+
+## Interfaz y sincronización
+
+Shell carga por ruta la calculadora, el editor, los ejercicios, la autoría y la cuenta. Inicio sigue disponible en la carga inicial. Los workers se instancian al calcular o exportar. La cabecera móvil abre un diálogo con foco acotado y los símbolos del editor conservan sus atajos de teclado.
+
+Los ejercicios del sistema leen el progreso de la cuenta cuando la API responde. El navegador mantiene una copia por cuenta para interrupciones y conserva un progreso invitado aparte. La importación requiere una decisión explícita en cada cuenta. La calculadora agrupa operaciones antes de enviarlas al historial. El editor permite abrir una copia de un circuito de la cuenta y seguir modificándola localmente.

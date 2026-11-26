@@ -44,3 +44,7 @@ El usuario puede registrarse con rol autodeclarado, iniciar sesión, modificar s
 ## Autoría de ejercicios
 
 Una cuenta docente puede crear y versionar ejercicios con hasta ocho variables. Un enlace habilita el acceso de invitados y su revocación impide volver a cargar el ejercicio. Los intentos conservan su versión. Cuando una restricción del circuito no se puede comprobar se avisa en el formulario, en la lista y en el ejercicio.
+
+## Interfaz de producto
+
+La cabecera ofrece acceso y menú de cuenta. En móvil usa objetivos de 44 px y cierre con Escape. El editor admite puntero y atajos de cableado. El historial exige activación y las operaciones se envían en lotes. Los flujos con y sin API se verifican por navegador. Los resultados automatizados y la revisión manual pendiente se documentan en [ACCESIBILIDAD.md](ACCESIBILIDAD.md).
