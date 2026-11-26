@@ -1,3 +1,7 @@
+import { AdvancedTruth, parseMinterms } from './components/AdvancedTruth';
+import { useMinimize } from './hooks/useMinimize';
+import { parseExpression } from './logic/circuit';
+import { getVariables } from './logic/boolean';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Copy, Check, AlertTriangle, BookOpen, Play, Info, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { calculateExpression, annotateAstWithValues, generateAsciiTree, generateDotGraph, quineMcCluskey } from './logic/boolean';
@@ -270,6 +274,13 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState('truth');
   const [showRules, setShowRules] = useState(false);
+  const [byMinterms, setByMinterms] = useState(false);
+  const [names, setNames] = useState('A,B,C');
+  const [terms, setTerms] = useState('Σ m(1,2,5) + d(0,7)');
+  const [advanced, setAdvanced] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const job = useMinimize();
+  const busy = job.status === 'running' || job.status === 'cancelling';
 
   // Nuevo estado para la evaluación en tiempo real del diagrama
   const [selectedEvaluationIndex, setSelectedEvaluationIndex] = useState(-1);
@@ -331,16 +342,34 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
   };
 
   const handleCalculate = () => {
+    if (busy) return;
     setError(null);
+    setAdvanced(false);
     setResults(null);
     setSelectedEvaluationIndex(-1); // Reset evaluación interactiva
-    if (!input.trim()) {
+    if (!byMinterms && !input.trim()) {
       setError("Por favor ingresa una expresión booleana.");
       return;
     }
 
     try {
-      const result = calculateExpression(input);
+      if (byMinterms) {
+        const spec = parseMinterms(names, terms);
+        setAdvanced(true);
+        setRevision(value => value + 1);
+        void job.run({ spec });
+        return;
+      }
+      const astInput = parseExpression(input);
+      const vars = [...getVariables(astInput)].sort();
+      if (vars.length > 20) throw new Error('La calculadora admite hasta 20 variables.');
+      if (vars.length > 7) {
+        setAdvanced(true);
+        setRevision(value => value + 1);
+        void job.run({ ast: astInput, vars });
+        return;
+      }
+      const result = calculateExpression(input, {});
       setResults(result);
       const ast = result.ast;
       setAnnotatedAst(ast); // Ast base sin evaluar
@@ -445,6 +474,14 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
 
           {/* CAJA DE ENTRADA */}
           <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+            <button type="button" aria-pressed={byMinterms} className="mb-4 rounded border border-slate-300 px-3 py-2" onClick={() => { setByMinterms(value => !value); setError(null); }}>
+              {byMinterms ? 'Usar expresión booleana' : 'Definir por minterms o tabla editable'}
+            </button>
+            {byMinterms ? <div className="space-y-3">
+              <label className="block">Variables (separadas por comas) <input className="block w-full rounded border border-slate-300 p-2" value={names} onChange={e => setNames(e.target.value)} /></label>
+              <label className="block">Minterms y condiciones X <input className="block w-full rounded border border-slate-300 p-2" value={terms} onChange={e => setTerms(e.target.value)} /></label>
+              <button type="button" disabled={busy} className="rounded bg-indigo-600 px-4 py-2 text-white" onClick={handleCalculate}>Calcular</button>
+            </div> : <>
             <label htmlFor="expression" className="block text-sm font-medium text-slate-700 mb-2">
               Expresión Booleana
             </label>
@@ -511,13 +548,14 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
               </div>
             </div>
 
-            {error && (
+            </>}
+            {(error || (advanced && job.error)) && (
               <div role="alert" className="mt-3 text-red-700 flex items-center text-sm bg-red-50 p-2 rounded-md">
-                <AlertTriangle className="w-4 h-4 mr-2 shrink-0" /> {error}
+                <AlertTriangle className="w-4 h-4 mr-2 shrink-0" /> {error || job.error}
               </div>
             )}
 
-            <div className="mt-4 flex flex-wrap gap-2 items-center">
+            {!byMinterms && <div className="mt-4 flex flex-wrap gap-2 items-center">
               <span className="text-xs text-slate-600 uppercase font-semibold">Ejemplos:</span>
               {ejemplos.map((ej, idx) => (
                 <button
@@ -528,9 +566,16 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
                   {ej.label}
                 </button>
               ))}
-            </div>
+            </div>}
           </div>
 
+          {advanced && busy && <div className="flex flex-wrap items-center gap-3" role="status">
+            <label>{job.progress.stage} <progress max={100} value={job.progress.pct} /></label>
+            <button type="button" className="rounded border border-slate-300 px-3 py-2" onClick={job.cancel} disabled={job.status === 'cancelling'}>Cancelar</button>
+          </div>}
+          {advanced && job.status === 'cancelled' && <p role="status">Cálculo cancelado.</p>}
+          {advanced && job.result && <AdvancedTruth key={revision} spec={job.result.spec} initialTable={job.result.table} result={job.result.result}
+            editable={byMinterms && job.result.spec.vars.length <= 16} onChange={spec => { setRevision(value => value + 1); void job.run({ spec }); }} />}
           {/* ÁREA DE RESULTADOS */}
           {results && (
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -625,7 +670,7 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
                 {/* VISTA: SIMPLIFICACIÓN */}
                 {activeTab === 'simp' && (
                   <div className="space-y-6">
-                    {results.isExact ? (
+                    {!results.isTooBig ? (
                       <div className="grid md:grid-cols-2 gap-6">
                         <ResultCard
                           title="Suma de Productos Simplificada (SOP)"
@@ -657,7 +702,7 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
                         )}
                       </div>
 
-                      {results.isExact ? (
+                      {!results.isTooBig ? (
                         <ol className="mt-5 space-y-4">
                           {results.steps.map(step => (
                             <li key={step.index} className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
@@ -695,7 +740,7 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
                       )}
                     </div>
 
-                    <p className="text-sm text-slate-600">La cobertura final usa una selección voraz; no garantiza el mínimo global. Sí conserva la equivalencia lógica y muestra las transformaciones que realmente se aplicaron.</p>
+                    <p className="text-sm text-slate-600">{results.isExact ? 'Mínimo exacto' : 'Heurístico: no garantiza el mínimo'}</p>
                     {results.isValidated && (
                        <div className="flex items-center text-sm text-emerald-700 bg-emerald-50 p-3 rounded-lg border border-emerald-200">
                          <Check className="w-5 h-5 mr-2" />

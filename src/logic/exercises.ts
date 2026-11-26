@@ -1,7 +1,7 @@
 import {
   evaluateAst, formatSOP, getVariables, quineMcCluskey, type Ast, type Bit, type Environment,
-} from './boolean';
-import { parseExpression, type GateType, type OutputSpec } from './circuit';
+} from './boolean.ts';
+import { parseExpression, type GateType, type OutputSpec } from './circuit.ts';
 
 export type ExerciseKind = 'expression' | 'simplify' | 'truth' | 'circuit';
 export type Exercise = {
@@ -17,6 +17,7 @@ export type Exercise = {
   vars: { name: string; desc: string }[];
   /** Expresión de partida (ejercicios de simplificar). */
   start?: string;
+  dontCare?: number[];
   /** Salidas de referencia (nombre y expresión). */
   outputs: OutputSpec[];
   allowedGates?: GateType[];
@@ -32,7 +33,28 @@ export const KIND_LABEL: Record<ExerciseKind, string> = {
   circuit: 'Arma el circuito',
 };
 
+const bcdVars = ['A', 'B', 'C', 'D'].map((name, i) => ({ name, desc: `Bit de peso ${8 >> i}` }));
+const bcdFree = [10, 11, 12, 13, 14, 15];
+const bcdExpression = (minterms: number[]) => minterms.map(row =>
+  bcdVars.map(({ name }, index) => name + ((row >> (3 - index)) & 1 ? '' : "'")).join('*')).join(' + ');
+
 export const EXERCISES: Exercise[] = [
+  {
+    id: 'siete-seg-a', unit: 'simplificacion', title: 'Segmento a de un display', level: 2, topic: 'BCD y Karnaugh', kind: 'simplify',
+    statement: 'El segmento a se enciende para 0, 2, 3, 5, 6, 7, 8 y 9. Simplifica su función. Las entradas BCD 10 a 15 son X.',
+    vars: bcdVars, start: bcdExpression([0, 2, 3, 5, 6, 7, 8, 9]), dontCare: bcdFree,
+    outputs: [{ name: 'F', expr: bcdExpression([0, 2, 3, 5, 6, 7, 8, 9]) }],
+    hints: ['Usa las X si permiten formar grupos más grandes.', 'Puedes agrupar las ocho filas con A=1.'],
+    explanation: "Una expresión simplificada es A + C + B*D + B'*D'. Las entradas 10 a 15 pueden tomar cualquier valor.",
+  },
+  {
+    id: 'bcd-multiplo-3', unit: 'simplificacion', title: 'Múltiplos de 3 en BCD', level: 2, topic: 'BCD y Karnaugh', kind: 'simplify',
+    statement: 'La salida vale 1 para los dígitos BCD 0, 3, 6 y 9. Simplifica usando 10 a 15 como condiciones X.',
+    vars: bcdVars, start: bcdExpression([0, 3, 6, 9]), dontCare: bcdFree,
+    outputs: [{ name: 'F', expr: bcdExpression([0, 3, 6, 9]) }],
+    hints: ['El cero también es múltiplo de 3.', 'Agrupa 3 con 11 y 6 con 14.'],
+    explanation: "Puedes usar A*D + B'*C*D + B*C*D' + A'*B'*C'*D'.",
+  },
   {
     id: 'alarma', unit: 'expresiones', title: 'Alarma del laboratorio', level: 2, topic: 'Expresiones', kind: 'expression',
     statement: 'Una alarma debe sonar (Z = 1) si la puerta está abierta y el sistema armado, o si hay movimiento y el sistema está armado, o si se presiona el botón de pánico (esté o no armado). Excepción: con el interruptor de mantenimiento activo, solo suena con el botón de pánico.',
@@ -306,6 +328,22 @@ export const checkExpressionAnswer = (ex: Exercise, answer: string): Verdict => 
   if (!text) return { status: 'error', message: 'Escribe una expresión.' };
   const stripped = text.replace(/^\s*[a-zA-Z_]\w*\s*=/, '');
   try {
+    if (ex.dontCare?.length) {
+      const user = parseExpression(stripped);
+      const ref = parseExpression(ex.outputs[0].expr);
+      const vars = ex.vars.map(variable => variable.name);
+      const extra = realVars(user).find(variable => !vars.includes(variable));
+      if (extra) return { status: 'error', message: 'Variable fuera del ejercicio: ' + extra };
+      const free = new Set(ex.dontCare);
+      for (let row = 0; row < 2 ** vars.length; row++) {
+        if (free.has(row)) continue;
+        const env = Object.fromEntries(vars.map((name, index) => [name, (row >>> (vars.length - index - 1)) & 1]));
+        const got = evaluateAst(user, env);
+        const expected = evaluateAst(ref, env);
+        if (got !== expected) return { status: 'wrong', counter: { env, got, expected }, message: `No coincide. Con ${describeEnv(env)} tu expresión da ${got} pero debería dar ${expected}.` };
+      }
+      return { status: 'ok', message: '¡Correcto! La expresión coincide en todas las filas requeridas.' };
+    }
     const cmp = compareExpressions(stripped, ex.outputs[0].expr);
     if (!cmp.equal) {
       const c = cmp.counter;

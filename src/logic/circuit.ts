@@ -2,7 +2,7 @@ import {
   type Ast, type Bit, type Environment,
   formatAst, formatSOP, formatPOS, getVariables, quineMcCluskey, buildNandFromSOP, buildNorFromPOS,
   Parser, tokenize, evaluateAst,
-} from './boolean';
+} from './boolean.ts';
 
 /**
  * Modelo de circuito lógico editable: un grafo dirigido acíclico de compuertas.
@@ -18,6 +18,7 @@ export const MAX_PINS = 4;
 export const MAX_TABLE_VARS = 12;
 /** Quine-McCluskey crece muy rápido: con más entradas se omite la simplificación exacta. */
 export const SIMPLIFY_LIMIT = 10;
+export const WORKER_SIMPLIFY_LIMIT = 16;
 
 let counter = 0;
 export const newId = (prefix = 'n') => `${prefix}${Date.now().toString(36)}${(counter++).toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;

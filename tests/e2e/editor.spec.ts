@@ -352,7 +352,7 @@ test('fase 3: el editor sigue funcionando tras compartir los símbolos', async (
 
 test('ruta: empieza por lo básico, avanza y marca las unidades completadas', async ({ page }) => {
   await page.goto('/#/ejercicios');
-  await expect(page.getByText(/0 de 27 resueltos/)).toBeVisible();
+  await expect(page.getByText(/0 de 29 resueltos/)).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Compuerta XOR' })).toBeVisible(); // el recomendado
   await expect(page.getByRole('button', { name: /^Empezar: Compuerta XOR/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Compuertas y señales 0\/3/ })).toHaveAttribute('aria-expanded', 'true');
@@ -365,7 +365,7 @@ test('ruta: empieza por lo básico, avanza y marca las unidades completadas', as
   await cell(3).click(); await cell(3).click();
   await page.getByRole('button', { name: 'Comprobar', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: '¡Tabla correcta!' })).toBeVisible();
-  await expect(page.getByText(/1 de 27 resueltos/)).toBeVisible();
+  await expect(page.getByText(/1 de 29 resueltos/)).toBeVisible();
   await expect(page.getByRole('button', { name: /^Compuertas y señales 1\/3/ })).toBeVisible();
   await page.getByRole('button', { name: /^Siguiente: Compuerta NOR/ }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Compuerta NOR' })).toBeVisible();
@@ -375,7 +375,7 @@ test('ruta: «Continuar» retoma el progreso guardado y avisa al completar una u
   await page.evaluate(() => localStorage.setItem('logiclab.progress.v1', JSON.stringify(['g-xor', 'g-nor', 'g-not-and', 'tabla-motor', 'tabla-escalera'])));
   await page.goto('/#/ejercicios');
   await page.reload();
-  await expect(page.getByText(/5 de 27 resueltos/)).toBeVisible();
+  await expect(page.getByText(/5 de 29 resueltos/)).toBeVisible();
   await expect(page.getByRole('button', { name: /^Compuertas y señales 3\/3 · Completada/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Tablas de verdad 2\/3 · En curso/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Continuar: Riego automático/ })).toBeVisible();
@@ -398,10 +398,10 @@ test('ruta: ver la solución no cuenta como resuelto y los ejercicios aleatorios
   await page.getByRole('button', { name: 'Ver solución' }).click();
   await expect(page.getByText('Solución', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Comprobar', exact: true }).click(); // tabla vacía
-  await expect(page.getByText(/0 de 27 resueltos/)).toBeVisible();
+  await expect(page.getByText(/0 de 29 resueltos/)).toBeVisible();
   await page.getByRole('button', { name: 'Generar' }).click();
   await expect(page.getByRole('heading', { level: 3, name: 'Práctica libre' })).toBeVisible();
-  await expect(page.getByText(/0 de 27 resueltos/)).toBeVisible(); // no altera el progreso de la ruta
+  await expect(page.getByText(/0 de 29 resueltos/)).toBeVisible(); // no altera el progreso de la ruta
 });
 
 test('ruta: accesibilidad y diseño adaptable', async ({ page }) => {

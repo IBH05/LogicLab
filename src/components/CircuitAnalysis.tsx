@@ -1,7 +1,10 @@
+import { useMinimize } from '../hooks/useMinimize';
+import { cubesToQm } from '../logic/minimize';
+import { formatSOP } from '../logic/boolean';
 import { useMemo, useState } from 'react';
 import { calculateExpression, quineMcCluskey, type Bit } from '../logic/boolean';
 import {
-  SIMPLIFY_LIMIT, analyzeOutput, circuitCost, circuitFromExpressions, circuitPaths, toUniversal,
+  SIMPLIFY_LIMIT, WORKER_SIMPLIFY_LIMIT, toAst, analyzeOutput, circuitCost, circuitFromExpressions, circuitPaths, toUniversal,
   type Circuit, type CircuitCost, type CNode,
 } from '../logic/circuit';
 import { KarnaughView } from './KarnaughView';
@@ -40,6 +43,8 @@ export function CircuitAnalysis({ circuit, inputValues, onSetInputs, onHighlight
   const outputs = circuit.nodes.filter(n => n.type === 'OUTPUT').sort((a, b) => (a.label < b.label ? -1 : 1));
   const [tab, setTab] = useState<(typeof TABS)[number]['id']>('truth');
   const [selected, setSelected] = useState<string>('');
+  const wideJob = useMinimize();
+  const [jobKey, setJobKey] = useState('');
   const outId = outputs.find(o => o.id === selected)?.id ?? outputs[0]?.id;
   // El análisis no depende de las posiciones: mover compuertas no debe recalcularlo.
   const structKey = JSON.stringify([circuit.nodes.map(n => [n.id, n.type, n.label, n.pins]), circuit.wires.map(w => [w.from, w.to, w.pin])]);
@@ -131,7 +136,24 @@ export function CircuitAnalysis({ circuit, inputValues, onSetInputs, onHighlight
           </div>
         )}
 
-        {analysis?.complete && !analysis.tooBig && needsSimplify && !analysis.simplified && (
+        {analysis?.complete && tab === 'expr' && analysis.vars.length > SIMPLIFY_LIMIT && analysis.vars.length <= WORKER_SIMPLIFY_LIMIT && (
+          <div className="space-y-3">
+            <button type="button" disabled={wideJob.status === 'running'} className="rounded border border-line px-3 py-2" onClick={() => {
+              const ast = toAst(stable, analysis.node.id);
+              if (ast) { setJobKey(structKey + analysis.node.id); void wideJob.run({ ast, vars: analysis.vars }); }
+            }}>Simplificar salida</button>
+            {wideJob.status === 'running' && <div role="status"><label>{wideJob.progress.stage} <progress max={100} value={wideJob.progress.pct} /></label> <button type="button" onClick={wideJob.cancel}>Cancelar</button></div>}
+            {wideJob.error && <p role="alert">{wideJob.error}</p>}
+            {wideJob.result && jobKey === structKey + analysis.node.id && <div>
+              <p>{wideJob.result.result.exact ? 'Mínimo exacto' : 'Heurístico: no garantiza el mínimo'}</p>
+              {wideJob.result.result.timedOut && <p>Se agotó el presupuesto de cálculo.</p>}
+              <p className="break-all font-mono">{wideJob.result.result.terms.length <= 2000 ?
+                formatSOP(cubesToQm(wideJob.result.result.terms, analysis.vars.length), analysis.vars) :
+                wideJob.result.result.terms.length + ' términos verificados'}</p>
+            </div>}
+          </div>
+        )}
+        {analysis?.complete && !analysis.tooBig && needsSimplify && !analysis.simplified && tab !== 'expr' && (
           <p role="status" className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded p-3 mb-3">
             Esta salida depende de {analysis.vars.length} entradas. La simplificación exacta en el editor se limita a {SIMPLIFY_LIMIT} (el cálculo crece muy rápido); la tabla de verdad, los caminos y la simulación sí funcionan.
             {analysis.expression && <span className="block font-mono mt-2 break-words text-slate-800">{analysis.node.label} = {analysis.expression}</span>}
@@ -220,4 +242,3 @@ export function CircuitAnalysis({ circuit, inputValues, onSetInputs, onHighlight
     </section>
   );
 }
-

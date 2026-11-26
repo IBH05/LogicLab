@@ -1,7 +1,7 @@
 import type { QmResult } from './boolean';
 
 /** Mapas de Karnaugh de 1 a 5 variables (5 variables = dos mapas de 4). */
-export type KCell = { minterm: number; value: 0 | 1; groups: number[] };
+export type KCell = { minterm: number; value: 0 | 1 | 'X'; groups: number[] };
 export type KGroup = { term: string; minterms: number[] };
 export type KMap = {
   title: string;
@@ -24,10 +24,11 @@ export const termMinterms = (term: { varIdx: number; isNot: boolean }[], numVars
   return result;
 };
 
-export const buildKarnaugh = (vars: string[], minterms: number[], qm?: QmResult): KResult | null => {
+export const buildKarnaugh = (vars: string[], minterms: number[], qm?: QmResult, dontCare: number[] = []): KResult | null => {
   const n = vars.length;
   if (n < 1 || n > 5) return null;
   const on = new Set(minterms);
+  const dc = new Set(dontCare);
   const groups: KGroup[] = [];
   if (qm && !qm.isOne && !qm.isZero) {
     for (const term of qm.terms) {
@@ -36,7 +37,7 @@ export const buildKarnaugh = (vars: string[], minterms: number[], qm?: QmResult)
         minterms: termMinterms(term, n),
       });
     }
-  } else if (qm?.isOne) groups.push({ term: '1', minterms: [...on] });
+  } else if (qm?.isOne) groups.push({ term: '1', minterms: [...on, ...dc] });
 
   const split = n === 5 ? 1 : 0;
   const local = n - split;
@@ -50,7 +51,7 @@ export const buildKarnaugh = (vars: string[], minterms: number[], qm?: QmResult)
   for (let s = 0; s < 1 << split; s++) {
     const cells = rows.map(r => cols.map(c => {
       const minterm = (s << local) | (r << colBits) | c;
-      return { minterm, value: (on.has(minterm) ? 1 : 0) as 0 | 1, groups: groups.flatMap((g, gi) => (g.minterms.includes(minterm) ? [gi] : [])) };
+      return { minterm, value: dc.has(minterm) ? 'X' as const : on.has(minterm) ? 1 as const : 0 as const, groups: groups.flatMap((g, gi) => (g.minterms.includes(minterm) ? [gi] : [])) };
     }));
     maps.push({
       title: split ? `${vars[0]} = ${s}` : '',

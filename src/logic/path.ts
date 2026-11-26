@@ -20,7 +20,7 @@ export const UNITS: Unit[] = [
     exercises: ['comparador', 'expr-garaje', 'expr-tanque', 'alarma'] },
   { id: 'simplificacion', title: 'Simplificación', summary: 'Reduce una expresión con las leyes del álgebra y con mapas de Karnaugh.',
     tip: { text: 'El mapa de Karnaugh de la calculadora te ayuda a ver los grupos.', label: 'Abrir la calculadora', href: '#/calculadora' },
-    exercises: ['simp-absorcion', 'simp-1', 'simp-demorgan', 'simp-2', 'primos'] },
+    exercises: ['simp-absorcion', 'simp-1', 'simp-demorgan', 'simp-2', 'primos', 'siete-seg-a', 'bcd-multiplo-3'] },
   { id: 'circuitos', title: 'Circuitos', summary: 'Construye circuitos combinacionales con compuertas.',
     tip: { text: 'La tabla en vivo del editor te dice si tu circuito va bien.', label: 'Abrir el editor', href: '#/editor' },
     exercises: ['medio-sumador', 'decodificador', 'mux', 'mayoria', 'paridad', 'alarma-circuito', 'sumador-completo'] },

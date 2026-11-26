@@ -1,9 +1,12 @@
+import { useMinimize } from '../hooks/useMinimize';
+import { cubesToQm } from '../logic/minimize';
+import { formatSOP } from '../logic/boolean';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Eraser, LayoutGrid, Lightbulb, Redo2, Trash2, Undo2, Upload, ZoomIn, ZoomOut } from 'lucide-react';
 import type { Bit } from '../logic/boolean';
 import {
-  GATE_TYPES, SIMPLIFY_LIMIT, analyzeOutput, autoLayout, circuitFromExpressions, circuitIssues, connect, driverMap, emptyCircuit, isGate, isValidLabel,
-  makeNode, parseCircuit, pinCount, pruneWires, removeNode, serializeCircuit, simulate, toUniversal,
+  GATE_TYPES, WORKER_SIMPLIFY_LIMIT, autoLayout, circuitFromExpressions, circuitIssues, connect, driverMap, emptyCircuit, isGate, isValidLabel,
+  makeNode, parseCircuit, pinCount, pruneWires, removeNode, serializeCircuit, simulate, toUniversal, toAst, coneInputs, circuitFromAsts, parseExpression,
   type CNode, type Circuit, type GateType,
 } from '../logic/circuit';
 import { CircuitAnalysis } from './CircuitAnalysis';
@@ -60,6 +63,9 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
   const [highlight, setHighlight] = useState<string[] | null>(null);
   const [zoom, setZoom] = useState(1);
   const [status, setStatus] = useState('');
+  const minimizeJob = useMinimize();
+  const latestCircuit = useRef(circuit);
+  latestCircuit.current = circuit;
   const [exprText, setExprText] = useState('');
   const [showNames, setShowNames] = useState(true);
   // Tutorial guiado: se inicia solo la primera vez que se abre el editor vacío.
@@ -156,14 +162,25 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
     setStatus(message);
   };
 
-  const runTransform = (kind: 'simplify' | 'NAND' | 'NOR') => {
+  const runTransform = async (kind: 'simplify' | 'NAND' | 'NOR') => {
     if (errors.length) { setStatus('Completa y corrige el circuito antes de transformarlo.'); return; }
     try {
       if (kind === 'simplify') {
         const outs = circuit.nodes.filter(n => n.type === 'OUTPUT');
-        const text = outs.map(o => { const a = analyzeOutput(circuit, o.id); if (!a || !a.simplified) throw new Error(`Para simplificar, cada salida debe depender de ${SIMPLIFY_LIMIT} entradas o menos.`); return `${o.label} = ${a.sop}`; }).join('; ');
+        const items = [];
+        for (const output of outs) {
+          const vars = coneInputs(circuit, output.id).map(node => node.label);
+          const ast = toAst(circuit, output.id);
+          if (!ast || vars.length > WORKER_SIMPLIFY_LIMIT) throw new Error(`Cada salida debe tener hasta ${WORKER_SIMPLIFY_LIMIT} entradas conectadas.`);
+          if (!vars.length) { items.push({ name: output.label, ast }); continue; }
+          const data = await minimizeJob.run({ ast, vars });
+          if (!data || latestCircuit.current !== circuit) return;
+          if (data.result.terms.length > 256) throw new Error('La expresión simplificada es demasiado extensa para dibujarla.');
+          const text = formatSOP(cubesToQm(data.result.terms, vars.length), vars);
+          items.push({ name: output.label, ast: parseExpression(text) });
+        }
         const before = circuit.nodes.filter(n => isGate(n.type)).length;
-        const next = circuitFromExpressions(text);
+        const next = circuitFromAsts(items);
         replaceWith(next, `Circuito simplificado: de ${before} a ${next.nodes.filter(n => isGate(n.type)).length} compuertas.`);
       } else {
         const next = toUniversal(circuit, kind);
@@ -296,6 +313,8 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
 
   return (
     <div className={`grid gap-4 ${showAnalysis ? 'xl:grid-cols-[minmax(0,1fr)_27rem] xl:items-start' : ''}`} onKeyDown={onKeyDown}>
+      {minimizeJob.status === 'running' && <div role="status" className="flex items-center gap-3"><label>{minimizeJob.progress.stage} <progress max={100} value={minimizeJob.progress.pct} /></label><button type="button" onClick={minimizeJob.cancel}>Cancelar simplificación</button></div>}
+      {minimizeJob.error && <p role="alert">{minimizeJob.error}</p>}
       <div className="order-1 min-w-0 bg-white rounded-xl border border-slate-200 overflow-hidden xl:col-start-1 xl:row-start-1">
         {tourStep && tour !== null && (
           <section aria-label="Tutorial guiado" className="p-4 bg-amber-50 border-b border-amber-300">

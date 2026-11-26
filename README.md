@@ -24,7 +24,7 @@ El público principal son estudiantes de nivel medio superior y superior en sist
 - Operadores AND, OR, XOR y NOT, paréntesis y asignación opcional `F = ...`.
 - Constantes 0 y 1; errores ante entradas vacías, símbolos desconocidos o sintaxis inválida.
 - Tabla de verdad, minterms, maxterms y formas canónicas.
-- SOP y POS mediante Quine-McCluskey con cobertura final voraz.
+- SOP y POS para expresiones pequeñas y minimización SOP en segundo plano para funciones grandes.
 - Representaciones algebraicas NAND y NOR; cada grupo de múltiples operandos representa una compuerta de múltiples entradas.
 - Circuito SVG, árbol ASCII, código Graphviz DOT y evaluación de una fila en el circuito.
 - Referencia de leyes booleanas y copiado de resultados.
@@ -36,7 +36,7 @@ El público principal son estudiantes de nivel medio superior y superior en sist
 - **Transformaciones con deshacer:** simplificar el circuito, reconstruirlo solo con NAND o solo con NOR, y dibujar un circuito desde una expresión (varias salidas separadas por `;`). La calculadora puede abrir su expresión en el editor.
 - **Tutorial guiado** de 10 pasos en el editor: se inicia solo la primera vez, resalta la compuerta de la paleta que toca usar y avanza al detectar que el paso se cumplió (agregar entradas, compuerta y salida, cablear, encender). Se puede omitir y repetir con el botón «Tutorial»; que ya se vio se recuerda en el navegador.
 - Deshacer/rehacer, zoom, acomodo automático, autoguardado en el navegador, y exportar/importar JSON, SVG y PNG.
-- **Ruta de aprendizaje** (pestaña «Ejercicios»): 27 problemas de electrónica digital en 6 unidades ordenadas por dificultad (compuertas, tablas de verdad, expresiones, simplificación, circuitos y NAND/NOR). Cada unidad muestra su progreso; el botón «Continuar» retoma el siguiente ejercicio pendiente y al terminar un ejercicio se ofrece el siguiente. Los tipos son escribir la expresión, simplificar, completar tablas de verdad y armar circuitos con restricciones como «solo NAND, máximo 4 compuertas». La respuesta se verifica por **equivalencia lógica**, no por texto, y ante un error se muestra una fila concreta donde difiere. Incluye pistas progresivas, solución (ver la solución anula el progreso de ese ejercicio) y un generador aleatorio de 3 a 5 variables que queda aparte, en «Práctica libre». El orden es una recomendación: ninguna unidad está bloqueada. El progreso se guarda solo en este navegador.
+- **Ruta de aprendizaje** (pestaña «Ejercicios»): 29 problemas de electrónica digital en 6 unidades ordenadas por dificultad (compuertas, tablas de verdad, expresiones, simplificación, circuitos y NAND/NOR). Cada unidad muestra su progreso; el botón «Continuar» retoma el siguiente ejercicio pendiente y al terminar un ejercicio se ofrece el siguiente. Los tipos son escribir la expresión, simplificar, completar tablas de verdad y armar circuitos con restricciones como «solo NAND, máximo 4 compuertas». La respuesta se verifica por **equivalencia lógica**, no por texto, y ante un error se muestra una fila concreta donde difiere. Incluye pistas progresivas, solución (ver la solución anula el progreso de ese ejercicio) y un generador aleatorio de 3 a 5 variables que queda aparte, en «Práctica libre». El orden es una recomendación: ninguna unidad está bloqueada. El progreso se guarda solo en este navegador.
 
 Límites del editor y de los ejercicios: no hay realimentación (los ciclos se rechazan; solo circuitos combinacionales), no se detectan riesgos (*hazards*) y el retardo se mide en niveles de compuertas, no en tiempo. La estimación de chips no reparte compuertas sobrantes entre tipos distintos. Los símbolos son ANSI/IEEE; no hay símbolos IEC. Los ejercicios de simplificar comparan literales contra una solución obtenida con el mismo algoritmo voraz, por lo que una respuesta con menos literales también se acepta. El progreso vive en `localStorage`: no hay cuentas, ni sincronización, ni historial entre dispositivos. En pantallas táctiles el arrastre desde la paleta no está soportado por el navegador: se usa un toque para agregar la compuerta y se arrastra para moverla y cablearla (esa interacción táctil no se ha probado en dispositivos físicos).
 
@@ -56,7 +56,7 @@ La cobertura voraz **no garantiza un mínimo global**. La referencia de leyes no
 
 Precedencia: paréntesis/NOT → AND → XOR → OR. `Pwr` y `BC` son nombres de variables; para multiplicar B y C se requiere `B*C`. Los nombres distinguen mayúsculas y minúsculas. La tabla comparativa muestra también notaciones educativas que no son necesariamente sintaxis de entrada: `∧`, `∨`, `¬` y `⊕` no se aceptan.
 
-La entrada admite hasta 2000 caracteres. Con más de 12 variables se omiten tabla y simplificación, conservando el diagrama original. El límite de 12 variables no garantiza tiempos menores de tres segundos: el costo del algoritmo depende de la función. Las expresiones grandes necesitan trabajo adicional de rendimiento.
+La entrada admite hasta 2000 caracteres y 20 variables. Para funciones grandes se usa un Web Worker cancelable. La tabla virtual llega a 16 variables y el CSV llega a 20. La entrada por minterms y la tabla editable admiten condiciones X. El resultado indica si se probó el mínimo. Consulta las [mediciones del motor](docs/RENDIMIENTO.md).
 
 ## Tecnologías y arquitectura
 
@@ -159,7 +159,7 @@ No se configuró un linter de estilo. Las pruebas no acreditan revisión didáct
 | RF-01 | Ingresar expresiones lógicas | Implementado; sintaxis y errores cubiertos por pruebas |
 | RF-02 | Simplificación paso a paso | Parcial: resultado simplificado disponible; pasos pendientes |
 | RF-03 | Explicar cada paso | Pendiente; sólo existe referencia de leyes |
-| RF-04 | Generar y mostrar tabla de verdad | Implementado hasta 12 variables; validación con casos acotados |
+| RF-04 | Generar y mostrar tabla de verdad | Tabla virtual hasta 16 variables y exportación CSV hasta 20 |
 | RF-05 | Identificar compuertas lógicas | Implementado en SVG, ASCII y DOT; probado con propagación |
 | RF-06 | Mostrar resultado final | Implementado; validación de equivalencias y flujo de interfaz |
 | RNF-01 | Interfaz clara | Parcial; estructura comprobada, aceptación con estudiantes pendiente |

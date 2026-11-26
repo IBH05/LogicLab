@@ -4,8 +4,8 @@ import { buildKarnaugh } from '../logic/karnaugh';
 
 export const GROUP_COLORS = ['#4f46e5', '#db2777', '#d97706', '#059669', '#0891b2', '#7c3aed', '#dc2626', '#65a30d'];
 
-export function KarnaughView({ vars, minterms, qm }: { vars: string[]; minterms: number[]; qm?: QmResult }) {
-  const k = useMemo(() => buildKarnaugh(vars, minterms, qm), [vars, minterms, qm]);
+export function KarnaughView({ vars, minterms, qm, dc }: { vars: string[]; minterms: number[]; qm?: QmResult; dc?: number[] }) {
+  const k = useMemo(() => buildKarnaugh(vars, minterms, qm, dc), [vars, minterms, qm, dc]);
   if (!k) return <p className="text-sm text-slate-600">El mapa de Karnaugh se muestra para 1 a 5 variables (esta función tiene {vars.length}).</p>;
   return (
     <div>

@@ -1,3 +1,5 @@
+import { cubesToQm, minimize, specificationFromAst, type MinimizeOptions } from './minimize.ts';
+
 export type Bit = 0 | 1;
 export type Environment = Record<string, number>;
 export type Ast = { type: 'VAR'; name: string; value?: Bit } | { type: 'NOT'; child: Ast; value?: Bit } | { type: 'AND' | 'OR' | 'XOR'; left: Ast; right: Ast; value?: Bit };
@@ -677,7 +679,7 @@ export const generateDotGraph = (node: Ast): string => {
     return `digraph LogicCircuit {\n  rankdir=LR;\n  node [fontname="Helvetica"];\n  ${nodes.join('\n  ')}\n  ${edges.join('\n  ')}\n}`;
 };
 
-export function calculateExpression(input: string) {
+export function calculateExpression(input: string, options?: MinimizeOptions) {
       // 1. Parsear
       const tokens = tokenize(input);
       const parser = new Parser(tokens);
@@ -690,6 +692,8 @@ export function calculateExpression(input: string) {
 
       let numVars = varNames.length;
       let isTooBig = numVars > 12;
+      const useV2 = numVars > 0 && numVars <= 20 && (numVars > 10 || options !== undefined);
+      const spec = useV2 ? specificationFromAst(ast, varNames) : undefined;
 
       // 3. Generar Tabla de Verdad
       let numRows = Math.pow(2, Math.min(numVars, 12));
@@ -726,16 +730,18 @@ export function calculateExpression(input: string) {
       let stepsValidated = false;
 
       if (!isTooBig) {
-        let qmSOP = quineMcCluskey(minterms, numVars);
+        const minimum = spec && minimize(spec, options);
+        let qmSOP = minimum ? cubesToQm(minimum.terms, numVars) : quineMcCluskey(minterms, numVars);
         sopStr = formatSOP(qmSOP, varNames);
 
-        let qmSopOfComplement = quineMcCluskey(maxterms, numVars);
+        const complement = spec && minimize({ ...spec, on: maxterms }, options);
+        let qmSopOfComplement = complement ? cubesToQm(complement.terms, numVars) : quineMcCluskey(maxterms, numVars);
         posStr = formatPOS(qmSopOfComplement, varNames);
 
         nandOnly = buildNandFromSOP(qmSOP, varNames);
         norOnly = buildNorFromPOS(qmSopOfComplement, varNames);
 
-        isExact = true;
+        isExact = minimum ? minimum.exact && Boolean(complement?.exact) : false;
 
         try {
             const testTokens = tokenize(sopStr);
@@ -758,6 +764,11 @@ export function calculateExpression(input: string) {
             steps = [];
             stepsValidated = false;
         }
+      } else if (spec) {
+        const minimum = minimize(spec, options);
+        sopStr = minimum.terms.length <= 2000 ? formatSOP(cubesToQm(minimum.terms, numVars), varNames) : `${minimum.terms.length} términos verificados`;
+        isExact = minimum.exact;
+        isValidated = true;
       } else {
         sopStr = "La expresión tiene demasiadas variables (>12) para simplificación exacta en el navegador.";
         posStr = "N/A";

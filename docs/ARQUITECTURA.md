@@ -29,7 +29,7 @@ flowchart LR
 | `src/Shell.tsx` | Raíz: navegación entre calculadora, editor y ejercicios; el editor se mantiene montado para conservar el circuito |
 | `src/logic/circuit.ts` | Modelo de circuito (nodos y cables), simulación, detección de ciclos, expresión, caminos, costo/chips, acomodo, construcción desde expresiones y conversión a NAND/NOR; no depende de React |
 | `src/logic/karnaugh.ts` | Disposición en código Gray y grupos de Karnaugh a partir del resultado de Quine-McCluskey |
-| `src/logic/exercises.ts` | Banco de 27 ejercicios, verificación por equivalencia, contraejemplos y generador aleatorio con semilla |
+| `src/logic/exercises.ts` | Banco de 29 ejercicios, verificación por equivalencia, contraejemplos y generador aleatorio con semilla |
 | `src/logic/path.ts` | Ruta de aprendizaje: 6 unidades ordenadas, progreso por unidad, estado (completada, en curso, pendiente) y siguiente ejercicio recomendado; no depende de React |
 | `src/components/CircuitEditor.tsx` | Lienzo SVG con arrastre, cableado por arrastre o por clic, historial, zoom, importación y exportación |
 | `src/components/CircuitAnalysis.tsx` | Tabla, expresión, Karnaugh, caminos y costo del circuito dibujado |
@@ -52,7 +52,7 @@ El parser descendente conserva la precedencia original: paréntesis y NOT, AND, 
 
 Las constantes 0 y 1 se representan como hojas reservadas del AST y no se cuentan como variables. Se rechazan caracteres desconocidos y asignaciones mal formadas. El evaluador recorre el AST sin ejecutar texto como JavaScript. Los entornos se crean sin prototipo para aceptar nombres como `__proto__` de forma consistente.
 
-Se enumeran hasta 2^12 combinaciones. Con más de 12 variables se mantiene el comportamiento original: se omiten tabla y simplificación, pero puede verse el árbol de la entrada. La entrada está limitada a 2000 caracteres. El algoritmo combina implicantes y selecciona esenciales; la cobertura restante es voraz. Por ello **no se garantiza una expresión globalmente mínima**, aunque la equivalencia sí puede comprobarse. La UI valida SOP frente a cada fila original. Las pruebas también verifican POS y las representaciones NAND/NOR con un evaluador independiente de compuertas universales de múltiples entradas.
+El motor histórico conserva el procedimiento y las formas universales. El motor v2 evalúa expresiones con bitsets y verifica la cobertura de encendidos y apagados, dejando libres las condiciones X. Intenta cobertura exacta hasta 10 variables dentro del presupuesto de búsqueda. Para funciones mayores o al agotar el presupuesto usa expansión, eliminación de redundancias y reducción. El worker procesa las operaciones de mayor costo y devuelve una cobertura y su estado de exactitud.
 
 Se corrigió la polaridad de los literales NOR derivados del complemento. El resto del algoritmo de simplificación se conserva. No se implementó una traza de transformaciones educativas: RF-02 y RF-03 siguen incompletos.
 
