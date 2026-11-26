@@ -40,3 +40,7 @@ La primera migración reproduce las cinco tablas académicas. La CI usa PostgreS
 ## API de cuentas y práctica
 
 El usuario puede registrarse con rol autodeclarado, iniciar sesión, modificar sus preferencias, exportar sus datos y cerrar o borrar la cuenta. Hay pruebas con PostgreSQL para CSRF, cuotas, aislamiento y escritura concurrente de intentos. El historial está desactivado al registrar una cuenta.
+
+## Autoría de ejercicios
+
+Una cuenta docente puede crear y versionar ejercicios con hasta ocho variables. Un enlace habilita el acceso de invitados y su revocación impide volver a cargar el ejercicio. Los intentos conservan su versión. Cuando una restricción del circuito no se puede comprobar se avisa en el formulario, en la lista y en el ejercicio.

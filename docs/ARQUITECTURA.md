@@ -86,3 +86,7 @@ Hono atiende /api. El proxy de desarrollo de Vite reenvía las solicitudes al pr
 El servidor valida solicitudes con Zod y comprueba el origen en cada mutación. Las sesiones almacenan el SHA-256 de un token aleatorio y las contraseñas usan Argon2id. Las altas, los cambios de contraseña y la eliminación usan transacciones. Los intentos reutilizan el motor de la web y registran su propia versión del ejercicio, el veredicto y los contadores en una sola transacción. Las soluciones de referencia siguen disponibles para el navegador porque se trata de práctica formativa.
 
 Las migraciones 0002 a 0004 incorporan sesiones, límites de uso, metadatos de ejercicios, resueltos y circuitos guardados. Los registros académicos preexistentes se conservan. La siembra publica el banco canónico con claves estables y actualiza su versión cuando cambia una definición.
+
+## Autoría y enlaces
+
+Las definiciones propias se validan en el motor y la base conserva su versión. El autor puede crear, editar, retirar y controlar el código compartido. La búsqueda de ejercicios propios exige el id del autor o el código vigente. El formulario y la vista por enlace reutilizan ExercisePractice para presentar el mismo ejercicio que se usa en la ruta de aprendizaje. El catálogo general solo devuelve ejercicios del sistema.

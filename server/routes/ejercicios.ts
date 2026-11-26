@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import type { ExerciseRecord } from '../../src/shared/exercise-definition.ts';
 import { attemptSchema, exerciseRefSchema, idSchema, ownExercisesQuery, type Answer } from '../../src/shared/schemas.ts';
 import { checkCircuit } from '../../src/logic/circuit.ts';
 import { checkExpressionAnswer, checkTruthAnswer, type Exercise } from '../../src/logic/exercises.ts';
@@ -8,10 +9,6 @@ import { reserve } from '../middleware/limits.ts';
 import { optionalSession, requireSession } from '../middleware/session.ts';
 import { validateCircuit } from './circuitos.ts';
 
-export type ExerciseRow = {
-  id: string; clave: string | null; version: number; ejercicio: Exercise;
-  visibilidad: 'privado' | 'enlace'; codigoCompartir: string | null;
-};
 const selectExercise = `SELECT id_ejercicio AS id, clave, version, definicion AS ejercicio,
   visibilidad, codigo_compartir AS "codigoCompartir" FROM ejercicios`;
 
@@ -22,7 +19,7 @@ async function findExercise(execute: Query, reference: string, userId: string | 
     OR (origen='usuario' AND id_autor=$3 AND id_ejercicio=$1)
     OR (origen='usuario' AND visibilidad='enlace' AND codigo_compartir=$2)
   )` + (lock ? ' FOR SHARE' : '');
-  return (await execute<ExerciseRow>(sql, [uuid.success ? uuid.data : null, reference, userId])).rows[0];
+  return (await execute<ExerciseRecord>(sql, [uuid.success ? uuid.data : null, reference, userId])).rows[0];
 }
 
 function grade(exercise: Exercise, answer: Answer) {
@@ -51,10 +48,10 @@ ejercicios.get('/', async c => {
   const { mios } = validated(ownExercisesQuery, c.req.query());
   if (mios) {
     const { user } = await requireSession(c);
-    const { rows } = await query<ExerciseRow>(selectExercise + " WHERE origen='usuario' AND id_autor=$1 AND activo ORDER BY actualizado_en DESC", [user.id]);
+    const { rows } = await query<ExerciseRecord>(selectExercise + " WHERE origen='usuario' AND id_autor=$1 AND activo ORDER BY actualizado_en DESC", [user.id]);
     return c.json(rows);
   }
-  const { rows } = await query<ExerciseRow>(selectExercise + " WHERE origen='sistema' AND clave IS NOT NULL AND activo ORDER BY orden", []);
+  const { rows } = await query<ExerciseRecord>(selectExercise + " WHERE origen='sistema' AND clave IS NOT NULL AND activo ORDER BY orden", []);
   return c.json(rows);
 });
 

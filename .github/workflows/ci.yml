@@ -33,6 +33,7 @@ jobs:
       APP_ORIGIN: http://127.0.0.1:4173
       SESSION_DAYS: 7
       NODE_ENV: test
+      LOGICLAB_E2E_API: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

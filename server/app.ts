@@ -3,6 +3,7 @@ import { ApiError, missing } from './middleware/http.ts';
 import { limitBody, security } from './middleware/security.ts';
 import { auth } from './routes/auth.ts';
 import { cuenta } from './routes/cuenta.ts';
+import { authoring } from './routes/autor.ts';
 import { ejercicios } from './routes/ejercicios.ts';
 import { progreso } from './routes/progreso.ts';
 import { circuitos } from './routes/circuitos.ts';
@@ -23,6 +24,7 @@ app.route('/auth', auth);
 app.route('/cuenta', cuenta);
 app.route('/progreso', progreso);
 app.route('/ejercicios', ejercicios);
+app.route('/ejercicios', authoring);
 app.route('/circuitos', circuitos);
 app.route('/historial', historial);
 
