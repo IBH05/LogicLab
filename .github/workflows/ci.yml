@@ -18,6 +18,21 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: logiclab
+          POSTGRES_PASSWORD: logiclab_local
+          POSTGRES_DB: logiclab_test
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U logiclab -d logiclab_test" --health-interval 2s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://logiclab:logiclab_local@127.0.0.1:5432/logiclab_test
+      DB_DRIVER: pg
+      APP_ORIGIN: http://127.0.0.1:4173
+      SESSION_DAYS: 7
+      NODE_ENV: test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,6 +40,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - run: npm run db:migrate
+      - run: npm run test:api
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium firefox webkit

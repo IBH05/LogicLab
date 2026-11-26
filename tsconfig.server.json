@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "allowJs": true,
+    "types": ["node"]
+  },
+  "include": ["server/**/*.ts", "api/**/*.ts", "scripts/*.mjs", "src/shared/**/*.ts"]
+}

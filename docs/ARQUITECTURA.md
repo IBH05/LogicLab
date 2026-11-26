@@ -75,3 +75,8 @@ flowchart LR
 La tabla de verdad sale de **simular el circuito**, no de reinterpretar una expresión; así una conversión a NAND/NOR se puede comprobar contra el circuito original. `toUniversal` reconstruye el grafo con compuertas universales, comparte subcircuitos idénticos y cancela dobles inversiones; después `pruneDead` retira compuertas que quedaron sin uso.
 
 Los ejercicios se verifican comparando funciones fila por fila (hasta 12 variables) y devuelven el primer contraejemplo. En los ejercicios de circuito se simula el dibujo del alumno contra la expresión de referencia y se comprueban las restricciones (compuertas permitidas y máximo). El generador aleatorio usa un congruencial lineal con semilla para que un ejercicio sea reproducible.
+
+
+## API y almacenamiento local
+
+Hono atiende /api. El proxy de desarrollo de Vite reenvía las solicitudes al proceso local en 127.0.0.1:8787. La entrada de Vercel usa el adaptador de Hono. El cliente de PostgreSQL selecciona pg o Neon y expone consultas con parámetros y transacciones. Las migraciones SQL son acumulativas; la primera reproduce el original académico byte por byte.

@@ -69,3 +69,10 @@ Para actualizar, abrir PR, revisar CI e integrar en main. Ante una regresión, u
 - [Configuración del build](https://vercel.com/docs/builds/configure-a-build).
 - [Integración con Git](https://vercel.com/docs/git).
 - [Despliegue estático con Vite](https://vite.dev/guide/static-deploy).
+
+
+## PostgreSQL local
+
+Copia .env.example a .env. Con Docker Compose ejecuta `npm run db:up` para crear logiclab_dev y logiclab_test. A continuación ejecuta `npm run db:migrate` y, en otra terminal, `npm run dev:api`. Vite sirve la interfaz y reenvía /api. `npm run db:reset` pide confirmar el nombre de logiclab_dev y exige un servidor local.
+
+Sin Docker, instala PostgreSQL 17 desde [la página oficial](https://www.postgresql.org/download/). Crea un rol de desarrollo con LOGIN y CREATEDB, y dos bases propiedad de ese rol llamadas logiclab_dev y logiclab_test. Ajusta DATABASE_URL al puerto y las credenciales locales. Para `npm run test:api`, apunta DATABASE_URL a logiclab_test. Los valores del entorno del proceso tienen prioridad sobre .env.

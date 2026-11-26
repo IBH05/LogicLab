@@ -200,3 +200,8 @@ En `evidencia/documentos/` se conservan sin cambios `Diagramas LogicLab.pdf`, `T
 El DOCX inicial exige una base de datos, usuarios, ejercicios, historial y progreso. Esas funciones no existen en el código recibido y necesitan reconciliarse con el alcance posterior sin cuentas. No se considera completa la propuesta académica global.
 
 Mejoras pendientes: trazas educativas para RF-02/RF-03, revisión con estudiantes, definición del alcance persistente, cálculo en Web Worker, presupuestos de tiempo, cobertura más amplia de funciones grandes, accesibilidad manual y pruebas en dispositivos físicos. No hay una licencia del proyecto definida; no se agregó un archivo de licencia ni se concede una licencia por inferencia.
+
+
+## API local en desarrollo
+
+La base de la API está en server/. La web para invitados se puede usar con Vite por sí solo. Consulta la [instalación de PostgreSQL local](docs/DESPLIEGUE.md#postgresql-local).

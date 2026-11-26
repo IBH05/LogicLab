@@ -31,3 +31,8 @@ Fuente principal: Actividad 5, seis RF y cinco RNF; organización Jira proporcio
 - El cálculo es síncrono y exponencial. Las mediciones actuales definen un subconjunto, no una garantía universal.
 - Los cuatro Sprints siguen planificados. La matriz técnica no modifica Jira.
 - GitHub Actions remoto, Vercel y despliegue automático: NO VERIFICADOS hasta publicación autorizada y comprobación externa.
+
+
+## Fundaciones de persistencia
+
+La primera migración reproduce las cinco tablas académicas. La CI usa PostgreSQL 17 y las pruebas de integración verifican las restricciones del catálogo y la inmutabilidad de migraciones aplicadas.

@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: logiclab
+      POSTGRES_PASSWORD: logiclab_local
+      POSTGRES_DB: logiclab_dev
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - logiclab_pg:/var/lib/postgresql/data
+      - ./server/db/init.sql:/docker-entrypoint-initdb.d/10-logiclab-test.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U logiclab -d logiclab_dev"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+volumes:
+  logiclab_pg:
