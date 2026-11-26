@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { EXERCISES, KIND_LABEL, type Exercise } from '../logic/exercises';
 import { GATE_TYPES } from '../logic/circuit';
 import { exerciseDraftSchema, exerciseFromDraft, type AuthoredExercise, type ExerciseDraft, type ExerciseRecord } from '../shared/exercise-definition';
@@ -24,6 +24,7 @@ function toDraft(ex: Exercise): ExerciseDraft {
 function ExerciseForm({ record, initial, onSave, onClose }: {
   record?: ExerciseRecord; initial: ExerciseDraft; onSave: (record: ExerciseRecord) => void; onClose: () => void;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState(initial);
   const [dcText, setDcText] = useState(initial.dontCare?.join(', ') ?? '');
   const [preview, setPreview] = useState<AuthoredExercise | null>(null);
@@ -50,6 +51,7 @@ function ExerciseForm({ record, initial, onSave, onClose }: {
       const first = parsed.error.issues[0];
       const field = String(first.path[0] ?? '');
       setInvalidField(field);
+      requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>('[name="' + field + '"]')?.focus());
       const names: Record<string, string> = { title: 'Título', statement: 'Enunciado', topic: 'Tema', vars: 'Variables', outputs: 'Salidas', hints: 'Pistas', maxGates: 'Máximo de compuertas', explanation: 'Explicación' };
       throw new Error('Revisa el campo ' + (names[field] ?? field) + '. Completa los campos obligatorios y respeta los límites indicados.');
     }
@@ -76,9 +78,9 @@ function ExerciseForm({ record, initial, onSave, onClose }: {
 
   return <Card>
     <h2 className="mb-4 text-xl font-semibold">{record ? 'Editar ejercicio' : 'Nuevo ejercicio'}</h2>
-    <form className="space-y-5" onSubmit={submit} noValidate>
+    <form ref={formRef} className="space-y-5" onSubmit={submit} noValidate>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label>Título <input {...fieldError('title')} className={control} maxLength={160} required value={draft.title} onChange={e => change('title', e.target.value)} /></label>
+        <label>Título <input name="title" {...fieldError('title')} className={control} maxLength={160} required value={draft.title} onChange={e => change('title', e.target.value)} /></label>
         <label>Tipo de ejercicio <select className={control} value={draft.kind} onChange={e => {
           const kind = e.target.value as ExerciseDraft['kind'];
           setDraft(previous => ({ ...previous, kind, outputs: kind === 'circuit' ? previous.outputs : previous.outputs.slice(0, 1),
@@ -87,12 +89,12 @@ function ExerciseForm({ record, initial, onSave, onClose }: {
           setPreview(null);
           setError('');
         }}>{Object.entries(KIND_LABEL).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></label>
-        <label>Tema <input {...fieldError('topic')} className={control} maxLength={120} required value={draft.topic} onChange={e => change('topic', e.target.value)} /></label>
+        <label>Tema <input name="topic" {...fieldError('topic')} className={control} maxLength={120} required value={draft.topic} onChange={e => change('topic', e.target.value)} /></label>
         <label>Nivel <select className={control} value={draft.level} onChange={e => change('level', Number(e.target.value) as ExerciseDraft['level'])}>
           <option value={1}>Básico</option><option value={2}>Intermedio</option><option value={3}>Avanzado</option>
         </select></label>
       </div>
-      <label className="block">Enunciado <textarea {...fieldError('statement')} className={control} maxLength={2000} required rows={3} value={draft.statement} onChange={e => change('statement', e.target.value)} /></label>
+      <label className="block">Enunciado <textarea name="statement" {...fieldError('statement')} className={control} maxLength={2000} required rows={3} value={draft.statement} onChange={e => change('statement', e.target.value)} /></label>
       <fieldset className="space-y-2">
         <legend className="font-semibold">Variables (hasta 8)</legend>
         {draft.vars.map((row, i) => <div key={i} className="grid items-end gap-2 sm:grid-cols-[1fr_2fr_auto]">

@@ -12,10 +12,12 @@ export class ApiFailure extends Error {
 export async function api<T>(path: string, options: { method?: string; data?: unknown; signal?: AbortSignal } = {}): Promise<T> {
   const method = options.method ?? 'GET';
   const mutation = method !== 'GET' && method !== 'HEAD';
+  const timeout = AbortSignal.timeout(7000);
+  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
   let response: Response;
   try {
     response = await fetch('/api' + path, {
-      method, credentials: 'same-origin', signal: options.signal,
+      method, credentials: 'same-origin', signal,
       ...(mutation ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(options.data ?? {}) } : {}),
     });
   } catch (error) {

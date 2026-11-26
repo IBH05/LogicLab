@@ -533,14 +533,20 @@ export const circuitFromAsts = (items: { name: string; ast: Ast }[]): Circuit =>
   return autoLayout(pruneDead(b.circuit));
 };
 
-/** `F = A+B*C; G = A^B` → circuito con una salida por cada asignación. */
-export const circuitFromExpressions = (text: string, simplified = false): Circuit => {
+/** Lee una lista de expresiones con nombre de salida opcional. */
+export const parseCircuitExpressions = (text: string): { name: string; ast: Ast }[] => {
   const parts = text.split(/[;\n]/).map(s => s.trim()).filter(Boolean);
   if (!parts.length) throw new Error('Escribe al menos una expresión.');
-  const items = parts.map((part, i) => {
+  return parts.map((part, i) => {
     const m = part.match(/^\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*=(.*)$/);
     const name = m ? m[1] : parts.length === 1 ? 'F' : `F${i + 1}`;
-    let ast = parseExpression(m ? m[2] : part);
+    return { name, ast: parseExpression(m ? m[2] : part) };
+  });
+};
+
+/** `F = A+B*C; G = A^B` → circuito con una salida por cada asignación. */
+export const circuitFromExpressions = (text: string, simplified = false): Circuit => {
+  const items = parseCircuitExpressions(text).map(({ name, ast }) => {
     if (simplified) {
       const vars = [...getVariables(ast)].filter(v => v !== '0' && v !== '1').sort();
       if (vars.length <= MAX_TABLE_VARS) {

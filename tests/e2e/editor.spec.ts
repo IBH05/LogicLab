@@ -1,6 +1,12 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
+const navigate = async (page: Page, name: string) => {
+  const menu = page.getByRole('button', { name: 'Abrir menú' });
+  if (await menu.isVisible()) await menu.click();
+  await page.getByRole('button', { name, exact: true }).click();
+};
+
 const canvas = (page: Page) => page.getByRole('group', { name: 'Diagrama del circuito' });
 
 const drop = async (page: Page, name: string, x: number, y: number) =>
@@ -13,6 +19,9 @@ const center = async (l: ReturnType<Page['locator']>) => {
 
 /** Arrastra un cable de la salida n° `out` a la entrada n° `inp` (en orden de aparición en el SVG). */
 const wire = async (page: Page, out: number, inp: number) => {
+  if ((page.viewportSize()?.width ?? 0) < 640) {
+    await canvas(page).evaluate(svg => svg.parentElement?.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  }
   const a = await center(canvas(page).locator('circle[r="7"]').nth(out));
   const t = await center(canvas(page).locator('circle[data-in-pin]').nth(inp));
   await page.mouse.move(a.x, a.y);
@@ -34,11 +43,12 @@ test.beforeEach(async ({ page }) => {
 test('construir un circuito AND arrastrando compuertas y cables', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
-  await page.getByRole('button', { name: 'Editor de circuitos' }).click();
+  await navigate(page, 'Editor de circuitos');
   await drop(page, 'Entrada', 80, 80);
   await drop(page, 'Entrada', 80, 180);
-  await drop(page, 'AND', 330, 130);
-  await drop(page, 'Salida', 620, 130);
+  const narrow = (page.viewportSize()?.width ?? 0) < 640;
+  await drop(page, 'AND', narrow ? 190 : 330, 130);
+  await drop(page, 'Salida', narrow ? 315 : 620, 130);
   await wire(page, 0, 0); // A → AND.1
   await wire(page, 1, 1); // B → AND.2
   await wire(page, 2, 2); // AND → F
@@ -64,7 +74,7 @@ test('construir un circuito AND arrastrando compuertas y cables', async ({ page 
 });
 
 test('alarma: expresión → circuito → solo NAND con la misma tabla', async ({ page }) => {
-  await page.getByRole('button', { name: 'Editor de circuitos' }).click();
+  await navigate(page, 'Editor de circuitos');
   await page.getByRole('button', { name: 'Alarma del laboratorio' }).click();
   await expect(canvas(page).locator('circle[r="7"]')).toHaveCount(9); // 5 entradas + 3 compuertas… + NOT
   await page.getByRole('tab', { name: 'Tabla de verdad' }).click();
@@ -102,7 +112,7 @@ test('la calculadora abre su expresión en el editor', async ({ page }) => {
 });
 
 test('ejercicio de expresión: contraejemplo, acierto y progreso', async ({ page }) => {
-  await page.getByRole('button', { name: 'Ejercicios', exact: true }).click();
+  await navigate(page, 'Ejercicios');
   await openUnit(page, 'De un enunciado a una expresión');
   await page.getByRole('button', { name: /Alarma del laboratorio Intermedio/ }).click();
   await page.getByLabel('Tu respuesta').fill('B + S*(P+M)');
@@ -113,14 +123,14 @@ test('ejercicio de expresión: contraejemplo, acierto y progreso', async ({ page
   await expect(page.getByRole('status').filter({ hasText: '¡Correcto!' })).toBeVisible();
   await expect(page.getByText(/1 de \d+ resueltos/)).toBeVisible();
   await page.reload();
-  await page.getByRole('button', { name: 'Ejercicios', exact: true }).click();
+  await navigate(page, 'Ejercicios');
   await expect(page.getByText(/1 de \d+ resueltos/)).toBeVisible(); // persiste en el navegador
 });
 
 test('ejercicio de circuito: medio sumador con compuertas arrastradas', async ({ page }) => {
   // la paleta y el lienzo deben verse a la vez para poder arrastrar entre ellos
   await page.setViewportSize({ width: 1280, height: 1100 });
-  await page.getByRole('button', { name: 'Ejercicios', exact: true }).click();
+  await navigate(page, 'Ejercicios');
   await openUnit(page, 'Circuitos');
   await page.getByRole('button', { name: /Medio sumador Básico/ }).click();
   await page.getByRole('button', { name: 'Comprobar circuito' }).click();
@@ -135,7 +145,7 @@ test('ejercicio de circuito: medio sumador con compuertas arrastradas', async ({
 });
 
 test('ejercicio de tabla de verdad y generador aleatorio', async ({ page }) => {
-  await page.getByRole('button', { name: 'Ejercicios', exact: true }).click();
+  await navigate(page, 'Ejercicios');
   await openUnit(page, 'Tablas de verdad');
   await page.getByRole('button', { name: /Control de motor/ }).click();
   await page.getByRole('button', { name: 'Comprobar', exact: true }).click();
@@ -148,14 +158,14 @@ test('ejercicio de tabla de verdad y generador aleatorio', async ({ page }) => {
 });
 
 test('accesibilidad y diseño adaptable del editor y los ejercicios', async ({ page }, testInfo) => {
-  await page.getByRole('button', { name: 'Editor de circuitos' }).click();
+  await navigate(page, 'Editor de circuitos');
   await page.getByRole('button', { name: 'Medio sumador' }).click();
   for (const tab of ['Tabla de verdad', 'Expresión', 'Karnaugh', 'Caminos', 'Costo y chips']) {
     await page.getByRole('tab', { name: tab }).click();
     const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
     expect(r.violations.map(v => `${v.id}: ${v.nodes[0]?.html}`), `editor/${tab}`).toEqual([]);
   }
-  await page.getByRole('button', { name: 'Ejercicios', exact: true }).click();
+  await navigate(page, 'Ejercicios');
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
   expect(r.violations.map(v => `${v.id}: ${v.nodes[0]?.html}`), 'ejercicios').toEqual([]);
   for (const width of [320, 390, 768, 1440]) {
@@ -203,18 +213,19 @@ test('inicio: accesibilidad y diseño adaptable', async ({ page }) => {
 test('tutorial guiado: avanza solo al completar cada paso', async ({ page }) => {
   await page.evaluate(() => localStorage.removeItem('logiclab.tutorial.v1'));
   await page.reload();
-  await page.getByRole('button', { name: 'Editor de circuitos' }).click();
+  await navigate(page, 'Editor de circuitos');
   const tour = page.getByRole('region', { name: 'Tutorial guiado' });
   await expect(tour).toContainText('Paso 1 de 10');
-  await expect(page.getByRole('button', { name: /^Agregar Entrada/ })).toHaveClass(/ring-amber/);
+  await expect(page.getByRole('button', { name: /^Agregar Entrada/ })).toHaveClass(/ring-4 ring-warn-line/);
 
   await drop(page, 'Entrada', 80, 80);
   await expect(tour).toContainText('Paso 2 de 10');
   await drop(page, 'Entrada', 80, 180);
   await expect(tour).toContainText('Paso 3 de 10');
-  await drop(page, 'AND', 330, 130);
+  const narrow = (page.viewportSize()?.width ?? 0) < 640;
+  await drop(page, 'AND', narrow ? 190 : 330, 130);
   await expect(tour).toContainText('Paso 4 de 10');
-  await drop(page, 'Salida', 620, 130);
+  await drop(page, 'Salida', narrow ? 315 : 620, 130);
   await expect(tour).toContainText('Paso 5 de 10');
   await wire(page, 0, 0);
   await expect(tour).toContainText('Paso 6 de 10');
@@ -232,7 +243,7 @@ test('tutorial guiado: avanza solo al completar cada paso', async ({ page }) => 
 
   // no vuelve a iniciarse solo, pero se puede repetir (con aviso si hay un circuito)
   await page.reload();
-  await page.getByRole('button', { name: 'Editor de circuitos' }).click();
+  await navigate(page, 'Editor de circuitos');
   await expect(page.getByRole('region', { name: 'Tutorial guiado' })).toHaveCount(0);
   page.once('dialog', d => d.accept());
   await page.getByRole('button', { name: 'Tutorial', exact: true }).click();
@@ -245,7 +256,7 @@ test('tutorial guiado: avanza solo al completar cada paso', async ({ page }) => 
 test('tutorial: accesibilidad', async ({ page }) => {
   await page.evaluate(() => localStorage.removeItem('logiclab.tutorial.v1'));
   await page.reload();
-  await page.getByRole('button', { name: 'Editor de circuitos' }).click();
+  await navigate(page, 'Editor de circuitos');
   await expect(page.getByRole('region', { name: 'Tutorial guiado' })).toBeVisible();
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
   expect(r.violations.map(v => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
@@ -259,7 +270,11 @@ test('fase 1: una sola cabecera global y un h1 por vista', async ({ page }) => {
   for (const [url, title] of views) {
     await page.goto(url);
     await expect(page.getByRole('banner'), url).toHaveCount(1);
+    const menu = page.getByRole('button', { name: 'Abrir menú' });
+    const small = await menu.isVisible();
+    if (small) await menu.click();
     await expect(page.getByRole('navigation', { name: 'Secciones de LogicLab' }), url).toHaveCount(1);
+    if (small) await page.getByRole('button', { name: 'Cerrar menú' }).click();
     await expect(page.getByRole('heading', { level: 1 }), url).toHaveCount(1);
     await expect(page.getByRole('heading', { level: 1 }), url).toHaveText(title);
     await expect(page.getByRole('contentinfo'), url).toHaveCount(1);

@@ -1,16 +1,16 @@
 import { useMinimize } from '../hooks/useMinimize';
-import { cubesToQm } from '../logic/minimize';
-import { formatSOP } from '../logic/boolean';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { cubesToAst } from '../logic/minimize';
+import { getVariables, type Ast, type Bit } from '../logic/boolean';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Download, Eraser, LayoutGrid, Lightbulb, Redo2, Trash2, Undo2, Upload, ZoomIn, ZoomOut } from 'lucide-react';
-import type { Bit } from '../logic/boolean';
 import {
-  GATE_TYPES, WORKER_SIMPLIFY_LIMIT, autoLayout, circuitFromExpressions, circuitIssues, connect, driverMap, emptyCircuit, isGate, isValidLabel,
-  makeNode, parseCircuit, pinCount, pruneWires, removeNode, serializeCircuit, simulate, toUniversal, toAst, coneInputs, circuitFromAsts, parseExpression,
+  GATE_TYPES, WORKER_SIMPLIFY_LIMIT, autoLayout, canConnect, circuitFromExpressions, circuitIssues, connect, driverMap, emptyCircuit, isGate, isValidLabel,
+  makeNode, parseCircuit, pinCount, pruneWires, removeNode, serializeCircuit, simulate, toUniversal, toAst, coneInputs, circuitFromAsts, parseCircuitExpressions,
   type CNode, type Circuit, type GateType,
 } from '../logic/circuit';
 import { CircuitAnalysis } from './CircuitAnalysis';
 import { GATE_W, GateBody, IO_W, inPin, ioColor, outPin, size, wirePath } from './CircuitDiagram';
+import { CircuitLibrary } from './CircuitLibrary';
 import { TUTORIAL_STEPS } from '../logic/tutorial';
 
 // ───────────────────────── Geometría y símbolos ─────────────────────────
@@ -18,9 +18,14 @@ import { TUTORIAL_STEPS } from '../logic/tutorial';
 const NAMES: Record<GateType, string> = {
   INPUT: 'Entrada', OUTPUT: 'Salida', NOT: 'NOT', AND: 'AND', OR: 'OR', NAND: 'NAND', NOR: 'NOR', XOR: 'XOR', XNOR: 'XNOR',
 };
+const nodeName = (node: CNode) => node.type === 'INPUT' || node.type === 'OUTPUT' ? NAMES[node.type] + ' ' + node.label : node.type;
 const HELP: Record<GateType, string> = {
   INPUT: 'Interruptor', OUTPUT: 'LED', NOT: 'Inversor', AND: 'Y', OR: 'O', NAND: 'NO-Y', NOR: 'NO-O', XOR: 'O exclusiva', XNOR: 'Coincidencia',
 };
+
+type PaletteDrag = { type: GateType; pointer: number; x: number; y: number; moved: boolean };
+type WireTarget = { node: CNode; pin: number };
+type KeyboardWire = { from: CNode; targets: WireTarget[]; position: number };
 
 type Pending = { from: string; x: number; y: number; sx: number; sy: number; dragging: boolean };
 
@@ -76,6 +81,14 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<{ id: string; dx: number; dy: number; moved: boolean; start: Circuit; sx: number; sy: number } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const gridId = useId();
+  const helpId = useId();
+  const paletteDrag = useRef<PaletteDrag | null>(null);
+  const suppressClick = useRef(false);
+  const [ghost, setGhost] = useState<{ type: GateType; x: number; y: number } | null>(null);
+  const keyWire = useRef<KeyboardWire | null>(null);
+  const pan = useRef<{ pointer: number; x: number; y: number; left: number; top: number; page: number } | null>(null);
+  const [activeNode, setActiveNode] = useState('');
 
   const commit = useCallback((next: Circuit) => setHist(h => ({ past: [...h.past.slice(-99), h.present], present: next, future: [] })), []);
   const undo = () => setHist(h => (h.past.length ? { past: h.past.slice(0, -1), present: h.past[h.past.length - 1], future: [h.present, ...h.future] } : h));
@@ -144,6 +157,8 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
     }
     setSelected(null);
     setHighlight(null);
+    if (selected.kind === 'node') setActiveNode('');
+    setStatus(selected.kind === 'node' ? 'Nodo eliminado.' : 'Cable eliminado.');
   };
 
   const updateNode = (id: string, patch: Partial<CNode>) => {
@@ -159,26 +174,34 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
   const replaceWith = (next: Circuit, message: string) => {
     commit(next);
     setSelected(null); setHighlight(null); setPending(null);
+    keyWire.current = null;
     setStatus(message);
+  };
+
+  const minimizedItems = async (items: { name: string; ast: Ast; vars: string[] }[]) => {
+    const result: { name: string; ast: Ast }[] = [];
+    for (const { name, ast, vars } of items) {
+      if (vars.length > WORKER_SIMPLIFY_LIMIT) throw new Error(`Cada salida debe tener hasta ${WORKER_SIMPLIFY_LIMIT} entradas.`);
+      if (!vars.length) { result.push({ name, ast }); continue; }
+      const data = await minimizeJob.run({ ast, vars });
+      if (!data || latestCircuit.current !== circuit) return null;
+      if (data.result.terms.length > 256) throw new Error('La expresión simplificada es demasiado extensa para dibujarla.');
+      result.push({ name, ast: cubesToAst(data.result.terms, vars) });
+    }
+    return result;
   };
 
   const runTransform = async (kind: 'simplify' | 'NAND' | 'NOR') => {
     if (errors.length) { setStatus('Completa y corrige el circuito antes de transformarlo.'); return; }
     try {
       if (kind === 'simplify') {
-        const outs = circuit.nodes.filter(n => n.type === 'OUTPUT');
-        const items = [];
-        for (const output of outs) {
-          const vars = coneInputs(circuit, output.id).map(node => node.label);
-          const ast = toAst(circuit, output.id);
-          if (!ast || vars.length > WORKER_SIMPLIFY_LIMIT) throw new Error(`Cada salida debe tener hasta ${WORKER_SIMPLIFY_LIMIT} entradas conectadas.`);
-          if (!vars.length) { items.push({ name: output.label, ast }); continue; }
-          const data = await minimizeJob.run({ ast, vars });
-          if (!data || latestCircuit.current !== circuit) return;
-          if (data.result.terms.length > 256) throw new Error('La expresión simplificada es demasiado extensa para dibujarla.');
-          const text = formatSOP(cubesToQm(data.result.terms, vars.length), vars);
-          items.push({ name: output.label, ast: parseExpression(text) });
-        }
+        const outputs = circuit.nodes.filter(node => node.type === 'OUTPUT').map(node => {
+          const ast = toAst(circuit, node.id);
+          if (!ast) throw new Error('Completa todas las conexiones antes de simplificar.');
+          return { name: node.label, ast, vars: coneInputs(circuit, node.id).map(input => input.label) };
+        });
+        const items = await minimizedItems(outputs);
+        if (!items) return;
         const before = circuit.nodes.filter(n => isGate(n.type)).length;
         const next = circuitFromAsts(items);
         replaceWith(next, `Circuito simplificado: de ${before} a ${next.nodes.filter(n => isGate(n.type)).length} compuertas.`);
@@ -189,9 +212,13 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
     } catch (e) { setStatus(e instanceof Error ? e.message : 'No se pudo transformar el circuito.'); }
   };
 
-  const buildFromText = (text: string, simplified = false) => {
+  const buildFromText = async (text: string, simplified = false) => {
     try {
-      replaceWith(circuitFromExpressions(text, simplified), 'Circuito construido desde la expresión.');
+      if (simplified) {
+        const items = await minimizedItems(parseCircuitExpressions(text).map(item => ({ ...item, vars: [...getVariables(item.ast)].sort() })));
+        if (!items) return;
+        replaceWith(circuitFromAsts(items), 'Circuito construido desde la expresión simplificada.');
+      } else replaceWith(circuitFromExpressions(text), 'Circuito construido desde la expresión.');
       setInputValues({});
     } catch (e) { setStatus(e instanceof Error ? e.message : 'Expresión inválida.'); }
   };
@@ -246,6 +273,7 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
 
   const onNodeDown = (e: React.PointerEvent, n: CNode) => {
     if (e.button !== 0) return;
+    if (keyWire.current) { keyWire.current = null; setPending(null); }
     const p = toSvg(e.clientX, e.clientY);
     drag.current = { id: n.id, dx: p.x - n.x, dy: p.y - n.y, moved: false, start: circuit, sx: e.clientX, sy: e.clientY };
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
@@ -273,17 +301,28 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
   const startWire = (e: React.PointerEvent, n: CNode) => {
     e.stopPropagation();
     if (e.button !== 0) return;
+    keyWire.current = null;
     svgRef.current!.setPointerCapture(e.pointerId);
     const m = toSvg(e.clientX, e.clientY);
     setPending({ from: n.id, x: m.x, y: m.y, sx: m.x, sy: m.y, dragging: true });
     setSelected(null);
   };
   const onSvgMove = (e: React.PointerEvent) => {
-    if (!pending) return;
+    const movement = pan.current;
+    const viewport = svgRef.current?.parentElement;
+    if (movement?.pointer === e.pointerId && viewport) {
+      viewport.scrollLeft = movement.left + movement.x - e.clientX;
+      const top = movement.top + movement.y - e.clientY;
+      viewport.scrollTop = top;
+      if (top !== viewport.scrollTop) window.scrollTo(0, movement.page + top - viewport.scrollTop);
+      return;
+    }
+    if (!pending || keyWire.current) return;
     const m = toSvg(e.clientX, e.clientY);
     setPending({ ...pending, x: m.x, y: m.y });
   };
   const onSvgUp = (e: React.PointerEvent) => {
+    if (pan.current?.pointer === e.pointerId) { pan.current = null; return; }
     if (!pending?.dragging) return;
     const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-in-pin]') as HTMLElement | null;
     if (target) { tryConnect(pending.from, target.dataset.node!, Number(target.dataset.pin)); setPending(null); }
@@ -294,16 +333,100 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
     if (pending && !pending.dragging) { tryConnect(pending.from, n.id, pin); setPending(null); }
   };
   const onBackgroundDown = (e: React.PointerEvent) => {
-    if (e.target === svgRef.current || (e.target as Element).getAttribute('data-bg')) { setSelected(null); setPending(null); }
+    if (e.target !== svgRef.current && !(e.target as Element).hasAttribute('data-bg')) return;
+    setSelected(null); setPending(null); keyWire.current = null;
+    const viewport = svgRef.current?.parentElement;
+    if (viewport && e.pointerType === 'touch' && e.isPrimary) {
+      svgRef.current?.setPointerCapture(e.pointerId);
+      pan.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, left: viewport.scrollLeft, top: viewport.scrollTop, page: window.scrollY };
+    }
   };
 
-  const onDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    const type = e.dataTransfer.getData('text/logiclab-gate') as GateType;
-    if (!type) return;
-    const p = toSvg(e.clientX, e.clientY);
-    const s = type === 'INPUT' || type === 'OUTPUT' ? { w: IO_W, h: 40 } : { w: GATE_W, h: 40 };
-    addNode(type, p.x - s.w / 2, p.y - s.h / 2);
+  const onPaletteDown = (event: React.PointerEvent<HTMLButtonElement>, type: GateType) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    suppressClick.current = false;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    paletteDrag.current = { type, pointer: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+  };
+  const onPaletteMove = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const item = paletteDrag.current;
+    if (!item || item.pointer !== event.pointerId) return;
+    if (!item.moved && Math.hypot(event.clientX - item.x, event.clientY - item.y) < 6) return;
+    item.moved = true;
+    setGhost({ type: item.type, x: event.clientX, y: event.clientY });
+  };
+  const finishPaletteDrag = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const item = paletteDrag.current;
+    if (!item || item.pointer !== event.pointerId) return;
+    paletteDrag.current = null;
+    setGhost(null);
+    suppressClick.current = item.moved || event.type === 'pointercancel';
+    if (!item.moved || event.type !== 'pointerup') return;
+    const hit = document.elementFromPoint(event.clientX, event.clientY);
+    if (!hit || !svgRef.current?.contains(hit)) return;
+    const point = toSvg(event.clientX, event.clientY);
+    const width = item.type === 'INPUT' || item.type === 'OUTPUT' ? IO_W : GATE_W;
+    addNode(item.type, point.x - width / 2, point.y - 20);
+  };
+
+  const selectNodeElement = (id: string) => [...(svgRef.current?.querySelectorAll<SVGGElement>('[data-key-node]') ?? [])]
+    .find(element => element.dataset.keyNode === id);
+  const showKeyboardTarget = (connection: KeyboardWire) => {
+    const target = connection.targets[connection.position];
+    const from = outPin(connection.from);
+    const to = inPin(target.node, target.pin);
+    setPending({ from: connection.from.id, x: to.x, y: to.y, sx: from.x, sy: from.y, dragging: false });
+    selectNodeElement(target.node.id)?.querySelector<SVGCircleElement>(`[data-in-pin][data-pin="${target.pin}"]`)?.focus();
+    setStatus(`Destino: entrada ${target.pin + 1} de ${nodeName(target.node)}. Intro para conectar o Escape para cancelar.`);
+  };
+  const endKeyboardWire = () => { keyWire.current = null; setPending(null); };
+  const onCanvasKeyDown = (event: React.KeyboardEvent) => {
+    const key = event.key;
+    const connection = keyWire.current;
+    const direction = key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : key === 'ArrowRight' || key === 'ArrowDown' ? 1 : 0;
+    if (connection && (direction || key === 'Enter' || key === 'Escape')) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (direction) {
+        connection.position = (connection.position + direction + connection.targets.length) % connection.targets.length;
+        showKeyboardTarget(connection);
+      } else if (key === 'Enter') {
+        const target = connection.targets[connection.position];
+        tryConnect(connection.from.id, target.node.id, target.pin);
+        endKeyboardWire();
+        selectNodeElement(target.node.id)?.focus();
+      } else {
+        endKeyboardWire();
+        selectNodeElement(connection.from.id)?.querySelector<SVGCircleElement>('[data-out-pin]')?.focus();
+        setStatus('Conexión cancelada.');
+      }
+      return;
+    }
+    const id = (event.target as Element).closest('[data-key-node]')?.getAttribute('data-key-node');
+    const node = id ? byId.get(id) : undefined;
+    if (direction && circuit.nodes.length) {
+      event.preventDefault();
+      const index = node ? circuit.nodes.indexOf(node) + direction : direction > 0 ? 0 : circuit.nodes.length - 1;
+      selectNodeElement(circuit.nodes[(index + circuit.nodes.length) % circuit.nodes.length].id)?.focus();
+    } else if (key === 'Enter' && node && node.type !== 'OUTPUT') {
+      event.preventDefault();
+      const targets = circuit.nodes.flatMap(target => Array.from({ length: pinCount(target) }, (_, pin) => ({ node: target, pin })))
+        .filter(target => canConnect(circuit, node.id, target.node.id, target.pin));
+      if (!targets.length) { setStatus('No hay entradas disponibles para conectar esta salida.'); return; }
+      keyWire.current = { from: node, targets, position: 0 };
+      showKeyboardTarget(keyWire.current);
+    } else if (key === ' ' && node?.type === 'INPUT') {
+      event.preventDefault();
+      setInputValues(values => ({ ...values, [node.id]: values[node.id] ? 0 : 1 }));
+      setStatus(`Entrada ${node.label}: ${inputValues[node.id] ? 0 : 1}.`);
+    } else if ((key === 'Delete' || key === 'Backspace') && node) {
+      event.preventDefault();
+      event.stopPropagation();
+      const next = circuit.nodes.find(item => item.id !== node.id);
+      deleteSelection();
+      if (next) selectNodeElement(next.id)?.focus();
+      else svgRef.current?.parentElement?.focus();
+    }
   };
 
   const selectedNode = selected?.kind === 'node' ? byId.get(selected.id) : undefined;
@@ -315,56 +438,57 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
     <div className={`grid gap-4 ${showAnalysis ? 'xl:grid-cols-[minmax(0,1fr)_27rem] xl:items-start' : ''}`} onKeyDown={onKeyDown}>
       {minimizeJob.status === 'running' && <div role="status" className="flex items-center gap-3"><label>{minimizeJob.progress.stage} <progress max={100} value={minimizeJob.progress.pct} /></label><button type="button" onClick={minimizeJob.cancel}>Cancelar simplificación</button></div>}
       {minimizeJob.error && <p role="alert">{minimizeJob.error}</p>}
-      <div className="order-1 min-w-0 bg-white rounded-xl border border-slate-200 overflow-hidden xl:col-start-1 xl:row-start-1">
+      <div className="order-1 min-w-0 bg-surface rounded-xl border border-line overflow-hidden xl:col-start-1 xl:row-start-1">
         {tourStep && tour !== null && (
-          <section aria-label="Tutorial guiado" className="p-4 bg-amber-50 border-b border-amber-300">
+          <section aria-label="Tutorial guiado" className="p-4 bg-warn-bg border-b border-warn-line">
             <div className="flex flex-wrap items-start gap-3 justify-between">
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold uppercase text-amber-900">Tutorial · Paso {tour + 1} de {TUTORIAL_STEPS.length}</p>
-                <h2 className="text-lg font-bold text-slate-900">{tourStep.title}</h2>
-                <p aria-live="polite" className="text-sm text-slate-800 mt-1">{tourStep.text}</p>
-                {tourDone && <p role="status" className="mt-2 text-sm font-semibold text-green-800">✓ ¡Hecho!</p>}
+                <p className="text-xs font-semibold uppercase text-warn-strong">Tutorial · Paso {tour + 1} de {TUTORIAL_STEPS.length}</p>
+                <h2 className="text-lg font-bold text-ink">{tourStep.title}</h2>
+                <p aria-live="polite" className="text-sm text-ink mt-1">{tourStep.text}</p>
+                {tourDone && <p role="status" className="mt-2 text-sm font-semibold text-success-ink">✓ ¡Hecho!</p>}
               </div>
               <div className="flex gap-2 shrink-0">
-                <button onClick={finishTour} className="px-3 py-1.5 rounded-lg border border-slate-400 bg-white hover:bg-slate-50 text-sm">{tour === TUTORIAL_STEPS.length - 1 ? 'Cerrar' : 'Omitir tutorial'}</button>
-                <button disabled={tour === 0} onClick={() => setTour(tour - 1)} className="px-3 py-1.5 rounded-lg border border-slate-400 bg-white hover:bg-slate-50 text-sm disabled:opacity-40">Anterior</button>
-                <button onClick={() => (tour === TUTORIAL_STEPS.length - 1 ? finishTour() : setTour(tour + 1))} className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 text-sm font-medium">{tour === TUTORIAL_STEPS.length - 1 ? 'Finalizar' : tourDone || !tourStep.done ? 'Siguiente' : 'Saltar paso'}</button>
+                <button onClick={finishTour} className="px-3 py-1.5 rounded-lg border border-line-focus bg-surface hover:bg-canvas text-sm">{tour === TUTORIAL_STEPS.length - 1 ? 'Cerrar' : 'Omitir tutorial'}</button>
+                <button disabled={tour === 0} onClick={() => setTour(tour - 1)} className="px-3 py-1.5 rounded-lg border border-line-focus bg-surface hover:bg-canvas text-sm disabled:opacity-40">Anterior</button>
+                <button onClick={() => (tour === TUTORIAL_STEPS.length - 1 ? finishTour() : setTour(tour + 1))} className="px-3 py-1.5 rounded-lg bg-brand-600 text-white hover:bg-brand-700 text-sm font-medium">{tour === TUTORIAL_STEPS.length - 1 ? 'Finalizar' : tourDone || !tourStep.done ? 'Siguiente' : 'Saltar paso'}</button>
               </div>
             </div>
-            <div className="mt-3 h-1.5 bg-amber-200 rounded" aria-hidden="true"><div className="h-full bg-amber-600 rounded transition-all" style={{ width: `${((tour + 1) / TUTORIAL_STEPS.length) * 100}%` }} /></div>
+            <div className="mt-3 h-1.5 bg-warn-line rounded" aria-hidden="true"><div className="h-full bg-warn-ink rounded transition-all" style={{ width: `${((tour + 1) / TUTORIAL_STEPS.length) * 100}%` }} /></div>
           </section>
         )}
 
         {/* Paleta */}
-        <div className="flex flex-wrap items-center gap-2 p-3 border-b border-slate-200 bg-slate-50">
-          <span className="text-xs font-semibold uppercase text-slate-600 mr-1">Arrastra al lienzo:</span>
+        <div className="flex flex-wrap items-center gap-2 p-3 border-b border-line bg-canvas">
+          <span className="text-xs font-semibold uppercase text-muted mr-1">Arrastra al lienzo:</span>
           {paletteTypes.map(t => (
-            <button key={t} draggable onDragStart={e => { e.dataTransfer.setData('text/logiclab-gate', t); e.dataTransfer.effectAllowed = 'copy'; }}
-              onClick={() => addNode(t)} aria-label={`Agregar ${NAMES[t]} (${HELP[t]})`} title={`${NAMES[t]} · ${HELP[t]} — arrastra o haz clic`}
-              className={`flex flex-col items-center px-2 py-1 rounded-lg border bg-white hover:bg-indigo-50 hover:border-indigo-400 cursor-grab active:cursor-grabbing min-w-14 ${tourStep?.highlight === t && !tourDone ? 'border-amber-500 ring-4 ring-amber-300' : 'border-slate-300'}`}>
-              <svg width="46" height="26" viewBox="-2 -2 86 44" aria-hidden="true" className="pointer-events-none">
-                {t === 'INPUT' ? <><rect x="0" y="6" width="56" height="28" rx="6" fill="#fff" stroke="#334155" strokeWidth="3" /><text x="28" y="26" textAnchor="middle" fontSize="20" fontWeight="700">A</text></>
-                  : t === 'OUTPUT' ? <><circle cx="40" cy="20" r="16" fill="#fff" stroke="#334155" strokeWidth="3" /><path d="M0 20 H24" stroke="#334155" strokeWidth="3" /></>
-                  : <GateBody type={t} h={40} stroke="#334155" fill="#fff" sw={3} />}
-              </svg>
-              <span className="text-[11px] font-medium text-slate-700">{NAMES[t]}</span>
+            <button key={t} type="button" onPointerDown={event => onPaletteDown(event, t)}
+              onPointerMove={onPaletteMove} onPointerUp={finishPaletteDrag} onPointerCancel={finishPaletteDrag}
+              onClick={event => { if (event.detail === 0 || !suppressClick.current) addNode(t); suppressClick.current = false; }}
+              aria-label={`Agregar ${NAMES[t]} (${HELP[t]})`} title={`${NAMES[t]} · ${HELP[t]} — arrastra o haz clic`}
+              className={`flex min-h-11 min-w-14 touch-none cursor-grab flex-col items-center justify-center rounded-lg border bg-surface px-2 py-1 hover:border-brand-400 hover:bg-brand-50 active:cursor-grabbing ${tourStep?.highlight === t && !tourDone ? 'border-warn-accent ring-4 ring-warn-line' : 'border-line-strong'}`}>
+              <PaletteSymbol type={t} />
+              <span className="text-[11px] font-medium text-ink-soft">{NAMES[t]}</span>
             </button>
           ))}
         </div>
 
+        {ghost && <div aria-hidden="true" className="pointer-events-none fixed z-50 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center rounded-control border border-brand-400 bg-surface px-2 py-1 text-xs shadow-raised"
+          style={{ left: ghost.x, top: ghost.y }}><PaletteSymbol type={ghost.type} />{NAMES[ghost.type]}</div>}
+
         {/* Barra de herramientas */}
-        <div className="flex flex-wrap items-center gap-1.5 p-2 border-b border-slate-200 text-sm">
+        <div className="flex flex-wrap items-center gap-1.5 p-2 border-b border-line text-sm">
           <ToolBtn icon={<Undo2 className="w-4 h-4" />} label="Deshacer" onClick={undo} disabled={!hist.past.length} />
           <ToolBtn icon={<Redo2 className="w-4 h-4" />} label="Rehacer" onClick={redo} disabled={!hist.future.length} />
           <ToolBtn icon={<LayoutGrid className="w-4 h-4" />} label="Acomodar" onClick={() => replaceWith(autoLayout(circuit), 'Circuito acomodado.')} disabled={!circuit.nodes.length} />
           <ToolBtn icon={<Trash2 className="w-4 h-4" />} label="Borrar selección" onClick={deleteSelection} disabled={!selected} />
           {!lockIO && <ToolBtn icon={<Eraser className="w-4 h-4" />} label="Limpiar todo" onClick={() => { if (!circuit.nodes.length || confirm('¿Borrar todo el circuito?')) replaceWith(emptyCircuit(), 'Lienzo limpio.'); }} />}
-          <span className="mx-1 w-px h-5 bg-slate-300" aria-hidden="true" />
+          <span className="mx-1 w-px h-5 bg-line-strong" aria-hidden="true" />
           <ToolBtn icon={<ZoomOut className="w-4 h-4" />} label="Alejar" onClick={() => setZoom(z => Math.max(0.5, +(z - 0.15).toFixed(2)))} />
           <span className="text-xs w-10 text-center tabular-nums" aria-live="off">{Math.round(zoom * 100)}%</span>
           <ToolBtn icon={<ZoomIn className="w-4 h-4" />} label="Acercar" onClick={() => setZoom(z => Math.min(1.8, +(z + 0.15).toFixed(2)))} />
           <label className="flex items-center gap-1 text-xs ml-2"><input type="checkbox" checked={showNames} onChange={e => setShowNames(e.target.checked)} /> Nombres</label>
-          <span className="mx-1 w-px h-5 bg-slate-300" aria-hidden="true" />
+          <span className="mx-1 w-px h-5 bg-line-strong" aria-hidden="true" />
           <ToolBtn icon={<Download className="w-4 h-4" />} label="SVG" onClick={exportSvg} disabled={!circuit.nodes.length} />
           <ToolBtn icon={<Download className="w-4 h-4" />} label="PNG" onClick={exportPng} disabled={!circuit.nodes.length} />
           <ToolBtn icon={<Download className="w-4 h-4" />} label="JSON" onClick={() => download('circuito.json', new Blob([serializeCircuit(circuit)], { type: 'application/json' }))} disabled={!circuit.nodes.length} />
@@ -374,19 +498,19 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
         </div>
 
         {/* Lienzo */}
-        <div className="overflow-auto bg-slate-50" style={{ maxHeight: height + 40 }} tabIndex={0} aria-label="Lienzo del circuito. Flechas para desplazar.">
+        <div className="overflow-auto bg-canvas" style={{ maxHeight: height + 40 }} tabIndex={0} aria-label="Lienzo del circuito" aria-describedby={helpId} onKeyDown={onCanvasKeyDown}
+          onBlur={event => { if (keyWire.current && !event.currentTarget.contains(event.relatedTarget)) endKeyboardWire(); }}>
           <svg
             ref={svgRef} role="group" aria-label="Diagrama del circuito"
             width={extent.w * zoom} height={extent.h * zoom} viewBox={`0 0 ${extent.w} ${extent.h}`}
             style={{ touchAction: 'none', display: 'block', userSelect: 'none', WebkitUserSelect: 'none' }}
-            onDragStart={e => e.preventDefault()}
             onPointerMove={onSvgMove} onPointerUp={onSvgUp} onPointerDown={onBackgroundDown}
-            onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }} onDrop={onDrop}
+            onPointerCancel={() => { setPending(null); keyWire.current = null; pan.current = null; }}
           >
             <defs>
-              <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#cbd5e1" /></pattern>
+              <pattern id={gridId} width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#cbd5e1" /></pattern>
             </defs>
-            <rect data-bg="1" data-ui="1" width="100%" height="100%" fill="url(#grid)" />
+            <rect data-bg="1" data-ui="1" width="100%" height="100%" fill={`url(#${gridId})`} />
             {!circuit.nodes.length && (
               <text data-ui="1" x="50%" y="45%" textAnchor="middle" fontSize="16" fill="#64748b">Arrastra entradas, compuertas y salidas aquí, o carga un ejemplo abajo.</text>
             )}
@@ -411,15 +535,27 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
             })}
 
             {/* Nodos */}
-            {circuit.nodes.map(n => {
+            {circuit.nodes.map((n, index) => {
               const { w, h } = size(n);
               const v = values.get(n.id);
               const isSel = selected?.kind === 'node' && selected.id === n.id;
               const stroke = isSel ? '#4338ca' : '#334155';
               const op = outPin(n);
+              const navigable = byId.has(activeNode) ? activeNode === n.id : index === 0;
               return (
-                <g key={n.id} transform={`translate(${n.x} ${n.y})`} style={{ cursor: 'grab' }}
-                  onPointerDown={e => onNodeDown(e, n)} onPointerMove={onNodeMove} onPointerUp={e => onNodeUp(e, n)}>
+                <g key={n.id} data-key-node={n.id} role="group" aria-label={nodeName(n)} tabIndex={navigable ? 0 : -1}
+                  transform={`translate(${n.x} ${n.y})`} style={{ cursor: 'grab', touchAction: 'none' }}
+                  onFocus={event => {
+                    if (event.target !== event.currentTarget) return;
+                    setActiveNode(n.id);
+                    setSelected({ kind: 'node', id: n.id });
+                  }}
+                  onPointerDown={e => onNodeDown(e, n)} onPointerMove={onNodeMove} onPointerUp={e => onNodeUp(e, n)}
+                  onPointerCancel={() => {
+                    const previous = drag.current;
+                    drag.current = null;
+                    if (previous?.moved) setHist(history => ({ ...history, present: previous.start }));
+                  }}>
                   {n.type === 'INPUT' && (
                     <>
                       <rect width={w} height={h} rx="8" fill={inputValues[n.id] ? '#dcfce7' : '#fff'} stroke={stroke} strokeWidth={isSel ? 3 : 2} />
@@ -451,7 +587,7 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
                     return (
                       <g key={i}>
                         {n.type !== 'OUTPUT' && <path d={`M0 ${p.y - n.y} H${n.type === 'NOT' ? 2 : ['OR', 'NOR', 'XOR', 'XNOR'].includes(n.type) ? 10 : 5}`} stroke="#334155" strokeWidth="2" />}
-                        <circle data-in-pin="1" data-node={n.id} data-pin={i} cx="0" cy={p.y - n.y} r={pending ? 9 : 6}
+                        <circle data-in-pin="1" data-node={n.id} data-pin={i} role="button" tabIndex={-1} aria-label={`Entrada ${i + 1} de ${nodeName(n)}`} cx="0" cy={p.y - n.y} r={pending ? 9 : 6}
                           fill={connected ? '#334155' : pending ? '#c7d2fe' : '#fff'} stroke={connected ? '#334155' : '#ef4444'} strokeWidth="2"
                           style={{ cursor: pending ? 'crosshair' : 'default' }} onPointerDown={e => e.stopPropagation()} onClick={() => onPinClick(n, i)}>
                           <title>{`Entrada ${i + 1} de ${NAMES[n.type]}${connected ? '' : ' (sin conectar)'}`}</title>
@@ -463,7 +599,7 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
                   {n.type !== 'OUTPUT' && (
                     <g>
                       {isGate(n.type) && <path d={`M${n.type === 'NOT' || ['NAND', 'NOR', 'XNOR'].includes(n.type) ? w - 4 : 70} ${op.y - n.y} H${w}`} stroke="#334155" strokeWidth="2" />}
-                      <circle cx={w} cy={op.y - n.y} r="7" fill={pending?.from === n.id ? '#4338ca' : '#fff'} stroke="#334155" strokeWidth="2" style={{ cursor: 'crosshair' }}
+                      <circle data-out-pin="1" role="button" tabIndex={navigable ? 0 : -1} aria-label={`Pin de salida de ${nodeName(n)}`} cx={w} cy={op.y - n.y} r="7" fill={pending?.from === n.id ? '#4338ca' : '#fff'} stroke="#334155" strokeWidth="2" style={{ cursor: 'crosshair' }}
                         onPointerDown={e => startWire(e, n)}>
                         <title>{`Salida de ${NAMES[n.type]}: arrastra a una entrada para conectar`}</title>
                       </circle>
@@ -483,54 +619,59 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
         </div>
 
         {/* Estado y propiedades */}
-        <div className="p-3 border-t border-slate-200 text-sm space-y-2">
-          <p role="status" aria-live="polite" className="text-slate-700 min-h-5">{status || 'Haz clic en una entrada para encenderla o apagarla. Arrastra desde el círculo de salida de una compuerta hasta la entrada de otra para conectar.'}</p>
+        <div className="p-3 border-t border-line text-sm space-y-2">
+          <p id={helpId} className="text-xs text-muted">Teclado: Tab entra al lienzo y las flechas recorren nodos o destinos. Intro elige la salida y conecta, Espacio alterna una entrada, Escape cancela y Supr elimina la selección.</p>
+          <p role="status" aria-live="polite" className="text-ink-soft min-h-5">{status || 'Toca o haz clic en una entrada para alternarla. Arrastra de una salida a una entrada para conectar. En pantalla táctil, desliza el fondo para desplazar el lienzo.'}</p>
           {selectedNode && (
-            <div className="flex flex-wrap items-end gap-3 bg-indigo-50 border border-indigo-200 rounded-lg p-2">
+            <div className="flex flex-wrap items-end gap-3 bg-brand-50 border border-brand-200 rounded-lg p-2">
               <strong>{NAMES[selectedNode.type]}</strong>
               {(selectedNode.type === 'INPUT' || selectedNode.type === 'OUTPUT') && !lockIO && (
                 <label className="flex items-center gap-2">Nombre
                   <input value={selectedNode.label} maxLength={12} onChange={e => updateNode(selectedNode.id, { label: e.target.value })}
-                    aria-invalid={!isValidLabel(selectedNode.label)} className="w-24 border border-slate-300 rounded px-2 py-1 font-mono bg-white" />
+                    aria-invalid={!isValidLabel(selectedNode.label)} className="w-24 border border-line-strong rounded px-2 py-1 font-mono bg-surface" />
                 </label>
               )}
               {['AND', 'OR', 'NAND', 'NOR'].includes(selectedNode.type) && (
                 <label className="flex items-center gap-2">Entradas
-                  <select value={pinCount(selectedNode)} onChange={e => updateNode(selectedNode.id, { pins: Number(e.target.value) })} className="border border-slate-300 rounded px-2 py-1 bg-white">
+                  <select value={pinCount(selectedNode)} onChange={e => updateNode(selectedNode.id, { pins: Number(e.target.value) })} className="border border-line-strong rounded px-2 py-1 bg-surface">
                     {[2, 3, 4].map(k => <option key={k} value={k}>{k}</option>)}
                   </select>
                 </label>
               )}
-              <button onClick={deleteSelection} className="px-2 py-1 rounded border border-red-300 text-red-700 bg-white hover:bg-red-50">Eliminar</button>
+              <button onClick={deleteSelection} className="px-2 py-1 rounded border border-danger-line text-danger-ink bg-surface hover:bg-danger-bg">Eliminar</button>
             </div>
           )}
-          {selected?.kind === 'wire' && <p className="text-indigo-800">Cable seleccionado. <button onClick={deleteSelection} className="underline">Eliminarlo</button></p>}
+          {selected?.kind === 'wire' && <p className="text-brand-800">Cable seleccionado. <button onClick={deleteSelection} className="underline">Eliminarlo</button></p>}
           {errors.length > 0 && circuit.nodes.length > 0 && (
-            <ul className="text-amber-800 text-xs list-disc pl-5">{[...new Set(errors.map(e => e.text))].slice(0, 4).map(t => <li key={t}>{t}</li>)}</ul>
+            <ul className="text-warn-ink text-xs list-disc pl-5">{[...new Set(errors.map(e => e.text))].slice(0, 4).map(t => <li key={t}>{t}</li>)}</ul>
           )}
         </div>
       </div>
 
       {showBuilder && (
-        <div className="order-3 xl:order-none xl:col-start-1 xl:row-start-2 min-w-0 bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+        <div className="order-3 xl:order-none xl:col-start-1 xl:row-start-2 min-w-0 bg-surface rounded-xl border border-line p-4 space-y-3">
+          {showAnalysis && <CircuitLibrary circuit={circuit} onOpen={item => {
+            replaceWith(item.definicion, `Circuito «${item.nombre}» abierto.`);
+            setInputValues({});
+          }} />}
           <div className="flex flex-wrap gap-2 items-end">
-            <label className="flex-1 min-w-60 text-sm font-medium text-slate-700">Construir desde una expresión (varias salidas separadas por «;»)
+            <label className="flex-1 min-w-60 text-sm font-medium text-ink-soft">Construir desde una expresión (varias salidas separadas por «;»)
               <input value={exprText} onChange={e => setExprText(e.target.value)} onKeyDown={e => e.key === 'Enter' && buildFromText(exprText)}
-                placeholder="Z = B + T'*S*(P+M)" className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg font-mono bg-slate-50" />
+                placeholder="Z = B + T'*S*(P+M)" className="mt-1 w-full px-3 py-2 border border-line-strong rounded-lg font-mono bg-canvas" />
             </label>
-            <button onClick={() => buildFromText(exprText)} className="px-4 py-2 rounded-lg bg-indigo-600 text-white font-medium hover:bg-indigo-700">Dibujar circuito</button>
-            <button onClick={() => buildFromText(exprText, true)} className="px-4 py-2 rounded-lg border border-indigo-300 text-indigo-800 bg-indigo-50 hover:bg-indigo-100">Dibujar simplificado</button>
+            <button onClick={() => buildFromText(exprText)} className="px-4 py-2 rounded-lg bg-brand-600 text-white font-medium hover:bg-brand-700">Dibujar circuito</button>
+            <button onClick={() => buildFromText(exprText, true)} className="px-4 py-2 rounded-lg border border-brand-300 text-brand-800 bg-brand-50 hover:bg-brand-100">Dibujar simplificado</button>
           </div>
           <div className="flex flex-wrap gap-2 items-center">
-            <span className="text-xs uppercase font-semibold text-slate-600">Ejemplos:</span>
-            {EXAMPLES.map(ex => <button key={ex.label} onClick={() => { setExprText(ex.expr); buildFromText(ex.expr); }} className="text-xs px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded border border-slate-200">{ex.label}</button>)}
+            <span className="text-xs uppercase font-semibold text-muted">Ejemplos:</span>
+            {EXAMPLES.map(ex => <button key={ex.label} onClick={() => { setExprText(ex.expr); buildFromText(ex.expr); }} className="text-xs px-2.5 py-1 bg-layer hover:bg-line rounded border border-line">{ex.label}</button>)}
           </div>
-          <div className="flex flex-wrap gap-2 items-center border-t border-slate-200 pt-3">
-            <span className="text-xs uppercase font-semibold text-slate-600">Transformar el circuito actual:</span>
-            <button onClick={() => runTransform('simplify')} className="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50">Simplificar</button>
-            <button onClick={() => runTransform('NAND')} className="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50">Solo NAND</button>
-            <button onClick={() => runTransform('NOR')} className="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50">Solo NOR</button>
-            <span className="text-xs text-slate-600">Se pueden deshacer.</span>
+          <div className="flex flex-wrap gap-2 items-center border-t border-line pt-3">
+            <span className="text-xs uppercase font-semibold text-muted">Transformar el circuito actual:</span>
+            <button onClick={() => runTransform('simplify')} className="px-3 py-1.5 rounded-lg border border-line-strong hover:bg-canvas">Simplificar</button>
+            <button onClick={() => runTransform('NAND')} className="px-3 py-1.5 rounded-lg border border-line-strong hover:bg-canvas">Solo NAND</button>
+            <button onClick={() => runTransform('NOR')} className="px-3 py-1.5 rounded-lg border border-line-strong hover:bg-canvas">Solo NOR</button>
+            <span className="text-xs text-muted">Se pueden deshacer.</span>
           </div>
         </div>
       )}
@@ -547,8 +688,18 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
 function ToolBtn({ icon, label, onClick, disabled }: { icon: React.ReactNode; label: string; onClick: () => void; disabled?: boolean }) {
   return (
     <button onClick={onClick} disabled={disabled} aria-label={label} title={label}
-      className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed">
+      className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-line-strong bg-surface hover:bg-layer disabled:opacity-40 disabled:cursor-not-allowed">
       {icon}<span className="text-xs">{label}</span>
     </button>
   );
+}
+
+function PaletteSymbol({ type }: { type: GateType }) {
+  const stroke = 'var(--color-ink-soft)';
+  const fill = 'var(--color-surface)';
+  return <svg width="46" height="26" viewBox="-2 -2 86 44" aria-hidden="true" className="pointer-events-none">
+    {type === 'INPUT' ? <><rect x="0" y="6" width="56" height="28" rx="6" fill={fill} stroke={stroke} strokeWidth="3" /><text x="28" y="26" fill={stroke} textAnchor="middle" fontSize="20" fontWeight="700">A</text></>
+      : type === 'OUTPUT' ? <><circle cx="40" cy="20" r="16" fill={fill} stroke={stroke} strokeWidth="3" /><path d="M0 20 H24" stroke={stroke} strokeWidth="3" /></>
+      : <GateBody type={type} h={40} stroke={stroke} fill={fill} sw={3} />}
+  </svg>;
 }

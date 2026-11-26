@@ -24,7 +24,7 @@ const dependencies = Object.keys({ ...manifest.dependencies, ...manifest.devDepe
   const dependency = JSON.parse(readFileSync(join('node_modules', name, 'package.json'), 'utf8'));
   return { name, version: dependency.version, license: dependency.license ?? 'No indicada', runtime: name in manifest.dependencies };
 });
-const candidates = ['README.md', 'package.json', 'package-lock.json', 'vercel.json', ...files('src'), ...files('docs'), ...files('.github'), ...files('tests')];
+const candidates = ['README.md', 'package.json', 'package-lock.json', 'vercel.json', '.env.example', ...files('src'), ...files('server'), ...files('api'), ...files('scripts'), ...files('docs'), ...files('.github'), ...files('tests')];
 const findings = [];
 for (const path of candidates) {
   const text = readFileSync(path, 'utf8');

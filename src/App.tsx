@@ -1,13 +1,18 @@
+import { useCalculatorHistory } from './account/useCalculatorHistory';
+import { CalculatorHistory } from './components/CalculatorHistory';
+import type { MinimizeInput } from './workers/minimizeProtocol';
+import { cubesToQm } from './logic/minimize';
 import { AdvancedTruth, parseMinterms } from './components/AdvancedTruth';
 import { useMinimize } from './hooks/useMinimize';
 import { parseExpression } from './logic/circuit';
-import { getVariables } from './logic/boolean';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Copy, Check, AlertTriangle, BookOpen, Play, Info, ArrowRight, CheckCircle2 } from 'lucide-react';
-import { calculateExpression, annotateAstWithValues, generateAsciiTree, generateDotGraph, quineMcCluskey } from './logic/boolean';
+import {
+  annotateAstWithValues, calculateExpression, formatSOP, generateAsciiTree, generateDotGraph, getVariables, quineMcCluskey,
+  type Ast, type Bit, type CalculationResult,
+} from './logic/boolean';
 import { KarnaughView } from './components/KarnaughView';
 import { PageHeader, buttonClass } from './components/ui';
-import type { Ast, Bit, CalculationResult } from './logic/boolean';
 
 // ==========================================
 // 3.5 VISUALIZADOR DE CIRCUITOS (SVG)
@@ -64,7 +69,7 @@ const LogicGateNode = ({ node }: { node: VisualNode }) => {
     }
 
     return (
-        <g transform={`translate(${x - 20}, ${y - 15})`} className="text-slate-800">
+        <g transform={`translate(${x - 20}, ${y - 15})`} className="text-ink">
             {/* Cuerpos de las Compuertas */}
             {type === 'AND' && <path d="M 0,2 L 20,2 A 13,13 0 0 1 20,28 L 0,28 Z" fill={gateFill} stroke={gateStroke} strokeWidth="2" />}
             {type === 'NAND' && (
@@ -209,7 +214,7 @@ const SvgLogicCircuit = ({ ast }: { ast: Ast }) => {
   };
 
   return (
-     <div tabIndex={0} role="region" aria-label="Circuito desplazable" className="overflow-auto bg-slate-50 border border-slate-200 rounded-xl shadow-inner p-6 custom-scrollbar relative">
+     <div tabIndex={0} role="region" aria-label="Circuito desplazable" className="overflow-auto bg-canvas border border-line rounded-xl shadow-inner p-6 custom-scrollbar relative">
          <svg role="img" aria-label="Circuito lógico de la expresión; descripción equivalente disponible en el árbol ASCII" width={width} height={height} className="min-w-full">
              {lines.map((l, i) => drawLine(l, i))}
              {nodes.map((n, i) => <LogicGateNode key={i} node={n} />)}
@@ -259,10 +264,10 @@ const CopyButton = ({ text }: { text: string }) => {
   return (
     <button
       onClick={() => copyToClipboard(text, setCopied)}
-      className="p-1.5 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
+      className="p-1.5 text-muted hover:text-brand-600 hover:bg-brand-50 rounded transition-colors"
       title="Copiar al portapapeles"
     >
-      {copied ? <Check size={16} className="text-green-500" /> : <Copy size={16} />}
+      {copied ? <Check size={16} className="text-success-solid" /> : <Copy size={16} />}
     </button>
   );
 };
@@ -278,8 +283,12 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
   const [names, setNames] = useState('A,B,C');
   const [terms, setTerms] = useState('Σ m(1,2,5) + d(0,7)');
   const [advanced, setAdvanced] = useState(false);
+  const [advancedDiagram, setAdvancedDiagram] = useState(false);
+  const [advancedRow, setAdvancedRow] = useState<number | null>(null);
+  const [source, setSource] = useState<{ ast: Ast; text: string } | null>(null);
   const [revision, setRevision] = useState(0);
   const job = useMinimize();
+  const history = useCalculatorHistory();
   const busy = job.status === 'running' || job.status === 'cancelling';
 
   // Nuevo estado para la evaluación en tiempo real del diagrama
@@ -341,10 +350,25 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
     }, 0);
   };
 
+  const runAdvanced = (request: MinimizeInput, label: string) => {
+    setAdvanced(true);
+    setRevision(value => value + 1);
+    const owner = history.owner;
+    void job.run(request).then(data => {
+      if (!data || !owner) return;
+      const { terms } = data.result;
+      const summary = terms.length <= 100 ? formatSOP(cubesToQm(terms, data.spec.vars.length), data.spec.vars) : terms.length + ' términos verificados';
+      history.record(label, summary, owner);
+    });
+  };
+
   const handleCalculate = () => {
     if (busy) return;
     setError(null);
     setAdvanced(false);
+    setAdvancedDiagram(false);
+    setAdvancedRow(null);
+    setSource(null);
     setResults(null);
     setSelectedEvaluationIndex(-1); // Reset evaluación interactiva
     if (!byMinterms && !input.trim()) {
@@ -355,22 +379,20 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
     try {
       if (byMinterms) {
         const spec = parseMinterms(names, terms);
-        setAdvanced(true);
-        setRevision(value => value + 1);
-        void job.run({ spec });
+        runAdvanced({ spec }, terms);
         return;
       }
       const astInput = parseExpression(input);
       const vars = [...getVariables(astInput)].sort();
       if (vars.length > 20) throw new Error('La calculadora admite hasta 20 variables.');
       if (vars.length > 7) {
-        setAdvanced(true);
-        setRevision(value => value + 1);
-        void job.run({ ast: astInput, vars });
+        setSource({ ast: astInput, text: input });
+        runAdvanced({ ast: astInput, vars, includeComplement: vars.length <= 12 }, input);
         return;
       }
       const result = calculateExpression(input, {});
       setResults(result);
+      if (result.isValidated) history.record(input, result.sop);
       const ast = result.ast;
       setAnnotatedAst(ast); // Ast base sin evaluar
       setActiveTab('truth');
@@ -407,7 +429,7 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
   );
 
   return (
-    <div className="bg-canvas font-sans text-slate-800">
+    <div className="bg-canvas font-sans text-ink">
 
       <div className="max-w-7xl mx-auto px-4 pt-6">
         <PageHeader
@@ -431,15 +453,15 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
 
         {/* SIDEBAR REGLAS (Condicional) */}
         {showRules && (
-          <aside className="w-full lg:w-96 md:w-80 shrink-0 bg-white rounded-xl shadow-sm border border-slate-200 p-5 overflow-y-auto max-h-[80vh]">
-            <h2 className="font-semibold text-lg border-b border-slate-100 pb-2 mb-4 flex items-center">
-               <Info className="w-4 h-4 mr-2 text-indigo-500" /> Chuleta de Álgebra
+          <aside className="w-full lg:w-96 md:w-80 shrink-0 bg-surface rounded-xl shadow-sm border border-line p-5 overflow-y-auto max-h-[80vh]">
+            <h2 className="font-semibold text-lg border-b border-layer pb-2 mb-4 flex items-center">
+               <Info className="w-4 h-4 mr-2 text-brand-500" /> Chuleta de Álgebra
             </h2>
 
             {/* NUEVA TABLA COMPARATIVA DE SÍMBOLOS */}
             <SymbolTable />
 
-            <div className="space-y-4 text-sm text-slate-600">
+            <div className="space-y-4 text-sm text-muted">
               <RuleGroup title="Básicas" rules={[
                 { n: "Identidad", e: "A+0=A, A*1=A" },
                 { n: "Dominación", e: "A+1=1, A*0=0" },
@@ -459,7 +481,7 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
                 { n: "Consenso", e: "A*B + A'*C + B*C = A*B + A'*C" }
               ]} />
             </div>
-            <div className="mt-6 p-3 bg-blue-50 text-blue-800 rounded-lg text-xs">
+            <div className="mt-6 p-3 bg-brand-50 text-brand-800 rounded-lg text-xs">
               <strong>Sintaxis soportada:</strong><br/>
               AND: <code>*</code>, <code>·</code>, <code>AND</code><br/>
               OR: <code>+</code>, <code>OR</code><br/>
@@ -473,16 +495,16 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
         <div className="flex-1 min-w-0 w-full space-y-6">
 
           {/* CAJA DE ENTRADA */}
-          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-            <button type="button" aria-pressed={byMinterms} className="mb-4 rounded border border-slate-300 px-3 py-2" onClick={() => { setByMinterms(value => !value); setError(null); }}>
+          <div className="bg-surface rounded-xl shadow-sm border border-line p-6">
+            <button type="button" aria-pressed={byMinterms} disabled={busy} className="mb-4 rounded border border-line-strong px-3 py-2" onClick={() => { setByMinterms(value => !value); setError(null); setAdvanced(false); }}>
               {byMinterms ? 'Usar expresión booleana' : 'Definir por minterms o tabla editable'}
             </button>
             {byMinterms ? <div className="space-y-3">
-              <label className="block">Variables (separadas por comas) <input className="block w-full rounded border border-slate-300 p-2" value={names} onChange={e => setNames(e.target.value)} /></label>
-              <label className="block">Minterms y condiciones X <input className="block w-full rounded border border-slate-300 p-2" value={terms} onChange={e => setTerms(e.target.value)} /></label>
-              <button type="button" disabled={busy} className="rounded bg-indigo-600 px-4 py-2 text-white" onClick={handleCalculate}>Calcular</button>
+              <label className="block">Variables (separadas por comas) <input className="block w-full rounded border border-line-strong p-2" value={names} onChange={e => setNames(e.target.value)} /></label>
+              <label className="block">Minterms y condiciones X <input className="block w-full rounded border border-line-strong p-2" value={terms} onChange={e => setTerms(e.target.value)} /></label>
+              <button type="button" disabled={busy} className="rounded bg-brand-600 px-4 py-2 text-white" onClick={handleCalculate}>Calcular</button>
             </div> : <>
-            <label htmlFor="expression" className="block text-sm font-medium text-slate-700 mb-2">
+            <label htmlFor="expression" className="block text-sm font-medium text-ink-soft mb-2">
               Expresión Booleana
             </label>
             <div className="flex flex-col sm:flex-row gap-3">
@@ -497,25 +519,25 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleCalculate()}
                 placeholder="Ej. A * (B + C') ^ D"
-                className="flex-1 min-w-0 px-4 py-3 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 font-mono text-lg transition-shadow"
+                className="flex-1 min-w-0 px-4 py-3 bg-canvas border border-line-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500 font-mono text-lg transition-shadow"
               />
               <button
                 onClick={handleCalculate}
-                className="flex items-center justify-center px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg transition-colors shadow-sm"
+                className="flex items-center justify-center px-6 py-3 bg-brand-600 hover:bg-brand-700 text-white font-medium rounded-lg transition-colors shadow-sm"
               >
                 <Play className="w-4 h-4 mr-2 fill-current" />
                 Calcular
               </button>
             </div>
 
-            <p id="syntax-help" className="mt-2 text-sm text-slate-600">Usa * para AND, + para OR, ^ para XOR y ! o ' para NOT. BC es una variable; escribe B*C para multiplicar. Se admiten 0 y 1.</p>
+            <p id="syntax-help" className="mt-2 text-sm text-muted">Usa * para AND, + para OR, ^ para XOR y ! o ' para NOT. BC es una variable; escribe B*C para multiplicar. Se admiten 0 y 1.</p>
             {/* TECLADO EN PANTALLA */}
-            <div className="mt-4 p-4 bg-slate-50 border border-slate-200 rounded-xl shadow-inner">
+            <div className="mt-4 p-4 bg-canvas border border-line rounded-xl shadow-inner">
               <div className="flex flex-col gap-3">
                 {/* Variables */}
                 <div className="flex flex-wrap justify-center gap-2">
                   {['A', 'B', 'C', 'D', 'P', 'Q', 'R', 'S', 'X', 'Y', 'Z'].map(v => (
-                    <button key={v} onClick={() => handleKeyClick(v)} className="w-10 h-10 rounded-lg bg-white border border-slate-300 shadow-sm text-slate-700 font-bold font-mono hover:bg-slate-100 hover:text-indigo-600 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 active:scale-95">
+                    <button key={v} onClick={() => handleKeyClick(v)} className="w-10 h-10 rounded-lg bg-surface border border-line-strong shadow-sm text-ink-soft font-bold font-mono hover:bg-layer hover:text-brand-600 transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 active:scale-95">
                       {v}
                     </button>
                   ))}
@@ -528,20 +550,20 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
                     { k: '+', l: '+ OR' }, { k: '*', l: '* AND' },
                     { k: "'", l: "' NOT" }, { k: '^', l: '^ XOR' }
                   ].map(op => (
-                    <button key={op.k} onClick={() => handleKeyClick(op.k)} className="px-3 h-10 rounded-lg bg-indigo-50 border border-indigo-200 shadow-sm text-indigo-700 font-bold font-mono hover:bg-indigo-100 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 active:scale-95">
+                    <button key={op.k} onClick={() => handleKeyClick(op.k)} className="px-3 h-10 rounded-lg bg-brand-50 border border-brand-200 shadow-sm text-brand-700 font-bold font-mono hover:bg-brand-100 transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 active:scale-95">
                       {op.l}
                     </button>
                   ))}
                 </div>
                 {/* Acciones */}
                 <div className="flex flex-wrap justify-center gap-2">
-                  <button onClick={() => handleKeyClick('CLR')} className="px-4 h-10 rounded-lg bg-red-50 border border-red-200 shadow-sm text-red-700 font-bold hover:bg-red-100 transition-colors focus:outline-none focus:ring-2 focus:ring-red-500 active:scale-95">
+                  <button onClick={() => handleKeyClick('CLR')} className="px-4 h-10 rounded-lg bg-danger-bg border border-danger-line shadow-sm text-danger-ink font-bold hover:bg-danger-soft transition-colors focus:outline-none focus:ring-2 focus:ring-danger-accent active:scale-95">
                     CLR
                   </button>
-                  <button onClick={() => handleKeyClick('SPACE')} className="w-32 h-10 rounded-lg bg-white border border-slate-300 shadow-sm text-slate-600 font-bold hover:bg-slate-100 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 active:scale-95">
+                  <button onClick={() => handleKeyClick('SPACE')} className="w-32 h-10 rounded-lg bg-surface border border-line-strong shadow-sm text-muted font-bold hover:bg-layer transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 active:scale-95">
                     Espacio
                   </button>
-                  <button onClick={() => handleKeyClick('DEL')} className="px-4 h-10 rounded-lg bg-slate-200 border border-slate-300 shadow-sm text-slate-700 font-bold hover:bg-slate-300 transition-colors focus:outline-none focus:ring-2 focus:ring-slate-500 active:scale-95">
+                  <button onClick={() => handleKeyClick('DEL')} className="px-4 h-10 rounded-lg bg-line border border-line-strong shadow-sm text-ink-soft font-bold hover:bg-line-strong transition-colors focus:outline-none focus:ring-2 focus:ring-signal-off active:scale-95">
                     DEL
                   </button>
                 </div>
@@ -550,18 +572,18 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
 
             </>}
             {(error || (advanced && job.error)) && (
-              <div role="alert" className="mt-3 text-red-700 flex items-center text-sm bg-red-50 p-2 rounded-md">
+              <div role="alert" className="mt-3 text-danger-ink flex items-center text-sm bg-danger-bg p-2 rounded-md">
                 <AlertTriangle className="w-4 h-4 mr-2 shrink-0" /> {error || job.error}
               </div>
             )}
 
             {!byMinterms && <div className="mt-4 flex flex-wrap gap-2 items-center">
-              <span className="text-xs text-slate-600 uppercase font-semibold">Ejemplos:</span>
+              <span className="text-xs text-muted uppercase font-semibold">Ejemplos:</span>
               {ejemplos.map((ej, idx) => (
                 <button
                   key={idx}
                   onClick={() => { setInput(ej.expr); setError(null); }}
-                  className="text-xs px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded transition-colors border border-slate-200"
+                  className="text-xs px-2.5 py-1 bg-layer hover:bg-line text-ink-soft rounded transition-colors border border-line"
                 >
                   {ej.label}
                 </button>
@@ -571,25 +593,43 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
 
           {advanced && busy && <div className="flex flex-wrap items-center gap-3" role="status">
             <label>{job.progress.stage} <progress max={100} value={job.progress.pct} /></label>
-            <button type="button" className="rounded border border-slate-300 px-3 py-2" onClick={job.cancel} disabled={job.status === 'cancelling'}>Cancelar</button>
+            <button type="button" className="rounded border border-line-strong px-3 py-2" onClick={job.cancel} disabled={job.status === 'cancelling'}>Cancelar</button>
           </div>}
           {advanced && job.status === 'cancelled' && <p role="status">Cálculo cancelado.</p>}
-          {advanced && job.result && <AdvancedTruth key={revision} spec={job.result.spec} initialTable={job.result.table} result={job.result.result}
-            editable={byMinterms && job.result.spec.vars.length <= 16} onChange={spec => { setRevision(value => value + 1); void job.run({ spec }); }} />}
+          {advanced && job.result && <AdvancedTruth key={revision} spec={job.result.spec} initialTable={job.result.table} result={job.result.result} complement={job.result.complement}
+            onEvaluate={source ? row => { setAdvancedRow(row); setAdvancedDiagram(true); } : undefined}
+            editable={byMinterms && job.result.spec.vars.length <= 16} onChange={spec => {
+              setTerms('Σ m(' + spec.on.join(',') + ') + d(' + spec.dc.join(',') + ')');
+              runAdvanced({ spec }, 'Tabla editada (' + spec.vars.join(', ') + ')');
+            }} />}
+          {advanced && job.result && source && <section className="space-y-3 rounded-card border border-line bg-surface p-4" aria-label="Diagrama de la expresión">
+            <div className="flex flex-wrap gap-2">
+              <button type="button" aria-expanded={advancedDiagram} className="min-h-11 rounded-control border border-line-strong px-3" onClick={() => setAdvancedDiagram(value => !value)}>Diagrama lógico</button>
+              {onOpenInEditor && <button type="button" className="min-h-11 rounded-control border border-line-strong px-3" onClick={() => onOpenInEditor(source.text)}>Abrir en el editor de circuitos</button>}
+            </div>
+            {advancedDiagram && <>
+              {advancedRow !== null && <p>Fila {advancedRow} · Salida {job.result.table[advancedRow]}</p>}
+              <SvgLogicCircuit ast={advancedRow === null ? source.ast : annotateAstWithValues(source.ast,
+                Object.fromEntries(job.result.spec.vars.map((name, index, names) => [name, (advancedRow >>> (names.length - index - 1)) & 1])))} />
+              <ResultCard title="Árbol lógico (ASCII)" content={generateAsciiTree(source.ast)} mono />
+              <ResultCard title="Código Graphviz DOT" content={generateDotGraph(source.ast)} mono />
+            </>}
+          </section>}
+          <CalculatorHistory history={history} />
           {/* ÁREA DE RESULTADOS */}
           {results && (
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <div className="bg-surface rounded-xl shadow-sm border border-line overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-500">
 
               {/* TABS HEADER */}
-              <div className="flex overflow-x-auto border-b border-slate-200 bg-slate-50 hide-scrollbar">
+              <div className="flex overflow-x-auto border-b border-line bg-canvas hide-scrollbar">
                 {tabs.map(tab => (
                   <button
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id)}
                     className={`whitespace-nowrap px-5 py-3.5 text-sm font-medium border-b-2 transition-colors ${
                       activeTab === tab.id
-                        ? 'border-indigo-600 text-indigo-700 bg-white'
-                        : 'border-transparent text-slate-600 hover:text-slate-700 hover:bg-slate-100'
+                        ? 'border-brand-600 text-brand-700 bg-surface'
+                        : 'border-transparent text-muted hover:text-ink-soft hover:bg-layer'
                     }`}
                   >
                     {tab.label}
@@ -598,7 +638,7 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
                 {onOpenInEditor && (
                   <button
                     onClick={() => onOpenInEditor(input)}
-                    className="ml-auto whitespace-nowrap my-1.5 mr-3 px-3 py-1.5 text-sm font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
+                    className="ml-auto whitespace-nowrap my-1.5 mr-3 px-3 py-1.5 text-sm font-medium rounded-lg bg-brand-600 text-white hover:bg-brand-700"
                   >
                     Abrir en el editor de circuitos
                   </button>
@@ -612,48 +652,48 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
                 {activeTab === 'truth' && (
                   <div className="space-y-4">
                     <div className="flex flex-wrap items-center gap-4 text-sm mb-4">
-                      <span className="px-3 py-1 bg-indigo-50 text-indigo-700 rounded-full border border-indigo-100 font-medium">
+                      <span className="px-3 py-1 bg-brand-50 text-brand-700 rounded-full border border-brand-100 font-medium">
                         Variables ({results.variables.length}): {results.variables.join(', ')}
                       </span>
                       {results.isTooBig && (
-                        <span className="text-amber-600 flex items-center bg-amber-50 px-3 py-1 rounded-full border border-amber-100">
+                        <span className="text-warn-ink flex items-center bg-warn-bg px-3 py-1 rounded-full border border-warn-soft">
                            <AlertTriangle className="w-4 h-4 mr-1" /> Omitiendo tabla completa por rendimiento ({">"}12 vars).
                         </span>
                       )}
                     </div>
 
                     {!results.isTooBig && (
-                      <div className="overflow-x-auto border border-slate-200 rounded-lg max-h-[60vh] overflow-y-auto custom-scrollbar">
-                        <table className="min-w-full divide-y divide-slate-200 text-sm text-center">
-                          <thead className="bg-slate-100 sticky top-0 z-10 shadow-sm">
+                      <div className="overflow-x-auto border border-line rounded-lg max-h-[60vh] overflow-y-auto custom-scrollbar">
+                        <table className="min-w-full divide-y divide-line text-sm text-center">
+                          <thead className="bg-layer sticky top-0 z-10 shadow-sm">
                             <tr>
-                              <th className="px-4 py-3 font-semibold text-slate-600 w-16">Índice</th>
+                              <th className="px-4 py-3 font-semibold text-muted w-16">Índice</th>
                               {results.variables.map(v => (
-                                <th key={v} className="px-4 py-3 font-semibold text-indigo-900 border-l border-slate-200 bg-indigo-50/50">{v}</th>
+                                <th key={v} className="px-4 py-3 font-semibold text-brand-900 border-l border-line bg-brand-50/50">{v}</th>
                               ))}
-                              <th className="px-4 py-3 font-bold text-slate-800 border-l border-slate-200 w-24">Salida (F)</th>
-                              <th className="px-4 py-3 font-semibold text-slate-600 border-l border-slate-200">Acción</th>
+                              <th className="px-4 py-3 font-bold text-ink border-l border-line w-24">Salida (F)</th>
+                              <th className="px-4 py-3 font-semibold text-muted border-l border-line">Acción</th>
                             </tr>
                           </thead>
-                          <tbody className="bg-white divide-y divide-slate-100">
+                          <tbody className="bg-surface divide-y divide-layer">
                             {results.table.map((row, idx) => (
-                              <tr key={idx} className={`${row.result === 1 ? 'bg-green-50/30' : 'hover:bg-slate-50'} ${selectedEvaluationIndex === idx ? 'ring-2 ring-indigo-400 inset-0 relative z-0 bg-indigo-50' : ''}`}>
-                                <td className="px-4 py-2 text-slate-600 font-mono text-xs">{idx}</td>
+                              <tr key={idx} className={`${row.result === 1 ? 'bg-success-bg/30' : 'hover:bg-canvas'} ${selectedEvaluationIndex === idx ? 'ring-2 ring-brand-400 inset-0 relative z-0 bg-brand-50' : ''}`}>
+                                <td className="px-4 py-2 text-muted font-mono text-xs">{idx}</td>
                                 {results.variables.map(v => (
-                                  <td key={v} className="px-4 py-2 text-slate-600 font-mono border-l border-slate-100">
+                                  <td key={v} className="px-4 py-2 text-muted font-mono border-l border-layer">
                                     {row.env[v]}
                                   </td>
                                 ))}
-                                <td className={`px-4 py-2 font-bold font-mono border-l border-slate-100 ${row.result === 1 ? 'text-green-700' : 'text-slate-600'}`}>
+                                <td className={`px-4 py-2 font-bold font-mono border-l border-layer ${row.result === 1 ? 'text-success-ink' : 'text-muted'}`}>
                                   {row.result}
                                 </td>
-                                <td className="px-4 py-2 border-l border-slate-100">
+                                <td className="px-4 py-2 border-l border-layer">
                                   <button
                                       onClick={() => {
                                           setSelectedEvaluationIndex(idx);
                                           setActiveTab('diagram');
                                       }}
-                                      className="text-xs px-2 py-1 bg-indigo-100 text-indigo-700 hover:bg-indigo-200 rounded transition-colors"
+                                      className="text-xs px-2 py-1 bg-brand-100 text-brand-700 hover:bg-brand-200 rounded transition-colors"
                                   >
                                       Evaluar en Circuito
                                   </button>
@@ -684,19 +724,19 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
                         />
                       </div>
                     ) : (
-                      <div className="p-4 bg-amber-50 text-amber-800 rounded-lg border border-amber-200">
+                      <div className="p-4 bg-warn-bg text-warn-ink rounded-lg border border-warn-line">
                         La simplificación exacta no está disponible para más de 12 variables.
                       </div>
                     )}
 
-                    <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-5" aria-labelledby="procedure-title">
+                    <div className="rounded-xl border border-brand-100 bg-brand-50/60 p-5" aria-labelledby="procedure-title">
                       <div className="flex items-start justify-between gap-4">
                         <div>
-                          <h3 id="procedure-title" className="text-lg font-semibold text-slate-800">Procedimiento paso a paso</h3>
-                          <p className="mt-1 text-sm text-slate-600">El procedimiento paso a paso documenta cada transformación aplicada y la ley booleana que la justifica.</p>
+                          <h3 id="procedure-title" className="text-lg font-semibold text-ink">Procedimiento paso a paso</h3>
+                          <p className="mt-1 text-sm text-muted">El procedimiento paso a paso documenta cada transformación aplicada y la ley booleana que la justifica.</p>
                         </div>
                         {results.stepsValidated && (
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-success-line bg-success-bg px-2.5 py-1 text-xs font-semibold text-success-ink">
                             <CheckCircle2 className="h-4 w-4" /> Equivalencia verificada
                           </span>
                         )}
@@ -705,44 +745,44 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
                       {!results.isTooBig ? (
                         <ol className="mt-5 space-y-4">
                           {results.steps.map(step => (
-                            <li key={step.index} className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+                            <li key={step.index} className="rounded-lg border border-line bg-surface p-4 shadow-sm">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="rounded-full bg-indigo-100 px-2.5 py-1 text-xs font-bold text-indigo-700">Paso {step.index}</span>
-                                <span className="text-sm font-semibold text-slate-800">Ley: {step.law}</span>
+                                <span className="rounded-full bg-brand-100 px-2.5 py-1 text-xs font-bold text-brand-700">Paso {step.index}</span>
+                                <span className="text-sm font-semibold text-ink">Ley: {step.law}</span>
                                 {step.changed ? (
-                                  <span className="text-xs text-slate-600">Transformación aplicada</span>
+                                  <span className="text-xs text-muted">Transformación aplicada</span>
                                 ) : (
-                                  <span className="text-xs text-slate-600">Sin cambios necesarios</span>
+                                  <span className="text-xs text-muted">Sin cambios necesarios</span>
                                 )}
                               </div>
 
                               <div className="mt-3 grid gap-3 md:grid-cols-[1fr_auto_1fr] md:items-center">
                                 <div>
-                                  <span className="text-[11px] font-bold uppercase tracking-wide text-slate-600">Antes</span>
-                                  <code className="mt-1 block break-words rounded border border-slate-200 bg-slate-50 p-2 font-mono text-sm text-slate-800">{step.before}</code>
+                                  <span className="text-[11px] font-bold uppercase tracking-wide text-muted">Antes</span>
+                                  <code className="mt-1 block break-words rounded border border-line bg-canvas p-2 font-mono text-sm text-ink">{step.before}</code>
                                 </div>
-                                <ArrowRight className="hidden h-5 w-5 text-indigo-500 md:block" aria-hidden="true" />
+                                <ArrowRight className="hidden h-5 w-5 text-brand-500 md:block" aria-hidden="true" />
                                 <div>
-                                  <span className="text-[11px] font-bold uppercase tracking-wide text-slate-600">Después</span>
-                                  <code className="mt-1 block break-words rounded border border-indigo-200 bg-indigo-50 p-2 font-mono text-sm text-indigo-800">{step.after}</code>
+                                  <span className="text-[11px] font-bold uppercase tracking-wide text-muted">Después</span>
+                                  <code className="mt-1 block break-words rounded border border-brand-200 bg-brand-50 p-2 font-mono text-sm text-brand-800">{step.after}</code>
                                 </div>
                               </div>
 
-                              <p className="mt-3 text-sm leading-6 text-slate-700"><strong>Explicación:</strong> {step.explanation}</p>
-                              <p className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                              <p className="mt-3 text-sm leading-6 text-ink-soft"><strong>Explicación:</strong> {step.explanation}</p>
+                              <p className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-success-ink">
                                 <Check className="h-4 w-4" /> La equivalencia con la función original fue comprobada en toda la tabla de verdad.
                               </p>
                             </li>
                           ))}
                         </ol>
                       ) : (
-                        <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">No hay procedimiento disponible porque la simplificación exacta está limitada a 12 variables.</p>
+                        <p className="mt-4 rounded-lg border border-warn-line bg-warn-bg p-3 text-sm text-warn-ink">No hay procedimiento disponible porque la simplificación exacta está limitada a 12 variables.</p>
                       )}
                     </div>
 
-                    <p className="text-sm text-slate-600">{results.isExact ? 'Mínimo exacto' : 'Heurístico: no garantiza el mínimo'}</p>
+                    <p className="text-sm text-muted">{results.isExact ? 'Mínimo exacto' : 'Heurístico: no garantiza el mínimo'}</p>
                     {results.isValidated && (
-                       <div className="flex items-center text-sm text-emerald-700 bg-emerald-50 p-3 rounded-lg border border-emerald-200">
+                       <div className="flex items-center text-sm text-success-ink bg-success-bg p-3 rounded-lg border border-success-line">
                          <Check className="w-5 h-5 mr-2" />
                          <strong>Validación Interna:</strong> La expresión simplificada es matemáticamente idéntica a la original para todas las combinaciones posibles.
                        </div>
@@ -771,7 +811,7 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
                 {/* VISTA: NAND / NOR */}
                 {activeTab === 'gates' && (
                   <div className="space-y-6">
-                     <p className="text-sm text-slate-600 mb-2">Representación algebraica usando un solo tipo de compuerta universal (derivado de las formas simplificadas).</p>
+                     <p className="text-sm text-muted mb-2">Representación algebraica usando un solo tipo de compuerta universal (derivado de las formas simplificadas).</p>
                      <ResultCard
                       title="Solo NAND"
                       content={results.nandOnly}
@@ -788,7 +828,7 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
                 {/* VISTA: MAPA DE KARNAUGH */}
                 {activeTab === 'karnaugh' && (
                   results.isTooBig
-                    ? <p className="text-sm text-slate-600">Hay demasiadas variables para el mapa.</p>
+                    ? <p className="text-sm text-muted">Hay demasiadas variables para el mapa.</p>
                     : <KarnaughView vars={results.variables} minterms={results.minterms} qm={karnaughQm} />
                 )}
 
@@ -798,21 +838,21 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
 
                     {/* Controles de Evaluación de Señal */}
                     {!results.isTooBig && (
-                        <div className="bg-slate-100 p-3 rounded-lg border border-slate-200 flex flex-col sm:flex-row items-center gap-4 justify-between">
-                            <div className="text-sm text-slate-700">
+                        <div className="bg-layer p-3 rounded-lg border border-line flex flex-col sm:flex-row items-center gap-4 justify-between">
+                            <div className="text-sm text-ink-soft">
                                 <strong>Evaluación de propagación:</strong>{' '}
                                 {selectedEvaluationIndex >= 0 ? (
-                                    <span className="text-indigo-600 font-mono">
+                                    <span className="text-brand-600 font-mono">
                                         Fila {selectedEvaluationIndex} (Salida: {results.table[selectedEvaluationIndex].result})
                                     </span>
                                 ) : (
-                                    <span className="text-slate-600 italic">Ninguna (Circuito estático)</span>
+                                    <span className="text-muted italic">Ninguna (Circuito estático)</span>
                                 )}
                             </div>
                             <div className="flex items-center gap-2">
                                 <select
                                     aria-label="Combinación para evaluar el circuito"
-                                    className="text-sm border-slate-300 rounded focus:ring-indigo-500 focus:border-indigo-500"
+                                    className="text-sm border-line-strong rounded focus:ring-brand-500 focus:border-brand-500"
                                     value={selectedEvaluationIndex}
                                     onChange={(e) => setSelectedEvaluationIndex(Number(e.target.value))}
                                 >
@@ -826,7 +866,7 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
                                 {selectedEvaluationIndex >= 0 && (
                                     <button
                                         onClick={() => setSelectedEvaluationIndex(-1)}
-                                        className="text-xs px-2 py-1 text-slate-600 hover:text-slate-800 bg-white border border-slate-300 rounded"
+                                        className="text-xs px-2 py-1 text-muted hover:text-ink bg-surface border border-line-strong rounded"
                                     >
                                         Limpiar
                                     </button>
@@ -838,8 +878,8 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
                     <div className="space-y-2">
                       <div className="flex justify-between items-end">
                           <div>
-                            <h3 className="text-sm font-semibold text-slate-700">Circuito Lógico (Visual)</h3>
-                            <p className="text-xs text-slate-600">Esquema generado automáticamente. {selectedEvaluationIndex >= 0 && "Mostrando flujo de señales lógicas."}</p>
+                            <h3 className="text-sm font-semibold text-ink-soft">Circuito Lógico (Visual)</h3>
+                            <p className="text-xs text-muted">Esquema generado automáticamente. {selectedEvaluationIndex >= 0 && "Mostrando flujo de señales lógicas."}</p>
                           </div>
                       </div>
 
@@ -848,30 +888,30 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
 
                       {selectedEvaluationIndex >= 0 && (
                           <div className="flex gap-4 mt-2 text-xs">
-                              <span className="flex items-center"><span className="w-3 h-3 bg-green-100 border border-green-500 rounded-full inline-block mr-1"></span> Valor 1 Lógico</span>
-                              <span className="flex items-center"><span className="w-3 h-3 bg-red-100 border border-red-500 rounded-full inline-block mr-1"></span> Valor 0 Lógico</span>
+                              <span className="flex items-center"><span className="w-3 h-3 bg-success-soft border border-success-solid rounded-full inline-block mr-1"></span> Valor 1 Lógico</span>
+                              <span className="flex items-center"><span className="w-3 h-3 bg-danger-soft border border-danger-accent rounded-full inline-block mr-1"></span> Valor 0 Lógico</span>
                           </div>
                       )}
                     </div>
 
-                    <div className="grid lg:grid-cols-2 gap-6 pt-4 border-t border-slate-200">
+                    <div className="grid lg:grid-cols-2 gap-6 pt-4 border-t border-line">
                       <div className="space-y-2">
                         <div className="flex justify-between items-center">
-                          <h3 className="text-sm font-semibold text-slate-700">Árbol Lógico (ASCII)</h3>
+                          <h3 className="text-sm font-semibold text-ink-soft">Árbol Lógico (ASCII)</h3>
                           <CopyButton text={generateAsciiTree(annotatedAst || results.ast)} />
                         </div>
-                        <pre tabIndex={0} className="p-4 bg-slate-900 text-emerald-400 font-mono text-xs rounded-lg overflow-x-auto border border-slate-700 shadow-inner">
+                        <pre tabIndex={0} className="p-4 bg-ink text-success-accent font-mono text-xs rounded-lg overflow-x-auto border border-ink-soft shadow-inner">
                           {generateAsciiTree(annotatedAst || results.ast)}
                         </pre>
                       </div>
 
                       <div className="space-y-2">
                          <div className="flex justify-between items-center">
-                          <h3 className="text-sm font-semibold text-slate-700">Código Graphviz DOT</h3>
+                          <h3 className="text-sm font-semibold text-ink-soft">Código Graphviz DOT</h3>
                           <CopyButton text={generateDotGraph(annotatedAst || results.ast)} />
                         </div>
-                        <p className="text-xs text-slate-600 mb-1">Copia este texto y pégalo en visores como <a href="https://dreampuf.github.io/GraphvizOnline/" target="_blank" rel="noreferrer" className="text-indigo-600 underline">Graphviz Online</a>.</p>
-                        <pre tabIndex={0} className="p-4 bg-slate-50 text-slate-800 font-mono text-xs rounded-lg overflow-x-auto border border-slate-200">
+                        <p className="text-xs text-muted mb-1">Copia este texto y pégalo en visores como <a href="https://dreampuf.github.io/GraphvizOnline/" target="_blank" rel="noreferrer" className="text-brand-600 underline">Graphviz Online</a>.</p>
+                        <pre tabIndex={0} className="p-4 bg-canvas text-ink font-mono text-xs rounded-lg overflow-x-auto border border-line">
                           {generateDotGraph(annotatedAst || results.ast)}
                         </pre>
                       </div>
@@ -902,47 +942,47 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
 
 const SymbolTable = () => (
   <div className="mb-6">
-    <h4 className="font-semibold text-slate-800 mb-2">Tabla Comparativa de Símbolos</h4>
-    <div className="overflow-x-auto rounded-lg border border-slate-200 custom-scrollbar">
+    <h4 className="font-semibold text-ink mb-2">Tabla Comparativa de Símbolos</h4>
+    <div className="overflow-x-auto rounded-lg border border-line custom-scrollbar">
       <table className="w-full text-left text-xs">
-        <thead className="bg-slate-50 text-slate-600">
+        <thead className="bg-canvas text-muted">
           <tr>
-            <th className="px-2 py-1.5 border-b border-slate-200 font-semibold whitespace-nowrap">Aritmético</th>
-            <th className="px-2 py-1.5 border-b border-slate-200 font-semibold">Lógico</th>
-            <th className="px-2 py-1.5 border-b border-slate-200 font-semibold">Booleano</th>
-            <th className="px-2 py-1.5 border-b border-slate-200 font-semibold">Resultado Clave</th>
+            <th className="px-2 py-1.5 border-b border-line font-semibold whitespace-nowrap">Aritmético</th>
+            <th className="px-2 py-1.5 border-b border-line font-semibold">Lógico</th>
+            <th className="px-2 py-1.5 border-b border-line font-semibold">Booleano</th>
+            <th className="px-2 py-1.5 border-b border-line font-semibold">Resultado Clave</th>
           </tr>
         </thead>
-        <tbody className="text-slate-600 bg-white divide-y divide-slate-100">
+        <tbody className="text-muted bg-surface divide-y divide-layer">
           <tr>
             <td className="px-2 py-1.5 font-mono whitespace-nowrap text-center">× o ·</td>
-            <td className="px-2 py-1.5">AND <span className="text-[10px] text-slate-600 block">(Conjunción)</span></td>
+            <td className="px-2 py-1.5">AND <span className="text-[10px] text-muted block">(Conjunción)</span></td>
             <td className="px-2 py-1.5 font-mono whitespace-nowrap">A · B <br/>o A ∧ B</td>
-            <td className="px-2 py-1.5">1 · 1 = 1 <span className="text-[10px] text-slate-600 block">(Solo si ambos son 1)</span></td>
+            <td className="px-2 py-1.5">1 · 1 = 1 <span className="text-[10px] text-muted block">(Solo si ambos son 1)</span></td>
           </tr>
           <tr>
             <td className="px-2 py-1.5 font-mono whitespace-nowrap text-center">+</td>
-            <td className="px-2 py-1.5">OR <span className="text-[10px] text-slate-600 block">(Disyunción)</span></td>
+            <td className="px-2 py-1.5">OR <span className="text-[10px] text-muted block">(Disyunción)</span></td>
             <td className="px-2 py-1.5 font-mono whitespace-nowrap">A + B <br/>o A ∨ B</td>
-            <td className="px-2 py-1.5">1 + 0 = 1 <span className="text-[10px] text-slate-600 block">(Si hay al menos un 1)</span></td>
+            <td className="px-2 py-1.5">1 + 0 = 1 <span className="text-[10px] text-muted block">(Si hay al menos un 1)</span></td>
           </tr>
           <tr>
             <td className="px-2 py-1.5 font-mono whitespace-nowrap text-center">-</td>
-            <td className="px-2 py-1.5">NOT <span className="text-[10px] text-slate-600 block">(Negación)</span></td>
+            <td className="px-2 py-1.5">NOT <span className="text-[10px] text-muted block">(Negación)</span></td>
             <td className="px-2 py-1.5 font-mono whitespace-nowrap">Ā o ¬A</td>
-            <td className="px-2 py-1.5">Invierten el valor <span className="text-[10px] text-slate-600 block">(1 → 0)</span></td>
+            <td className="px-2 py-1.5">Invierten el valor <span className="text-[10px] text-muted block">(1 → 0)</span></td>
           </tr>
           <tr>
             <td className="px-2 py-1.5 font-mono whitespace-nowrap text-center">/</td>
-            <td className="px-2 py-1.5 text-slate-600">No existe</td>
-            <td className="px-2 py-1.5 font-mono text-slate-600">N/A</td>
-            <td className="px-2 py-1.5 text-slate-600">No se pueden dividir valores lógicos</td>
+            <td className="px-2 py-1.5 text-muted">No existe</td>
+            <td className="px-2 py-1.5 font-mono text-muted">N/A</td>
+            <td className="px-2 py-1.5 text-muted">No se pueden dividir valores lógicos</td>
           </tr>
           <tr>
             <td className="px-2 py-1.5 font-mono whitespace-nowrap text-center">⊕</td>
-            <td className="px-2 py-1.5">XOR <span className="text-[10px] text-slate-600 block">(O Exclusivo)</span></td>
+            <td className="px-2 py-1.5">XOR <span className="text-[10px] text-muted block">(O Exclusivo)</span></td>
             <td className="px-2 py-1.5 font-mono whitespace-nowrap">A ⊕ B</td>
-            <td className="px-2 py-1.5">1 ⊕ 1 = 0 <span className="text-[10px] text-slate-600 block">(Solo si son diferentes)</span></td>
+            <td className="px-2 py-1.5">1 ⊕ 1 = 0 <span className="text-[10px] text-muted block">(Solo si son diferentes)</span></td>
           </tr>
         </tbody>
       </table>
@@ -951,18 +991,18 @@ const SymbolTable = () => (
 );
 
 const ResultCard = ({ title, subtitle, badge, content, mono = false }: { title: string; subtitle?: string; badge?: string; content: string; mono?: boolean }) => (
-  <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm flex flex-col h-full">
-    <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex justify-between items-center">
+  <div className="bg-surface border border-line rounded-xl overflow-hidden shadow-sm flex flex-col h-full">
+    <div className="bg-canvas px-4 py-3 border-b border-line flex justify-between items-center">
       <div>
-        <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
-        {subtitle && <p className="text-xs text-slate-600">{subtitle}</p>}
+        <h3 className="text-sm font-semibold text-ink">{title}</h3>
+        {subtitle && <p className="text-xs text-muted">{subtitle}</p>}
       </div>
       <div className="flex items-center space-x-3">
-        {badge && <span className="text-[10px] uppercase font-bold tracking-wider text-indigo-600 bg-indigo-100 px-2 py-0.5 rounded">{badge}</span>}
+        {badge && <span className="text-[10px] uppercase font-bold tracking-wider text-brand-600 bg-brand-100 px-2 py-0.5 rounded">{badge}</span>}
         <CopyButton text={content} />
       </div>
     </div>
-    <div className={`p-5 flex-1 break-all ${mono ? 'font-mono text-sm' : 'font-semibold text-lg'} text-slate-700 bg-white`}>
+    <div className={`p-5 flex-1 break-all ${mono ? 'font-mono text-sm' : 'font-semibold text-lg'} text-ink-soft bg-surface`}>
       {content}
     </div>
   </div>
@@ -970,12 +1010,12 @@ const ResultCard = ({ title, subtitle, badge, content, mono = false }: { title: 
 
 const RuleGroup = ({ title, rules }: { title: string; rules: { n: string; e: string }[] }) => (
   <div>
-    <h4 className="font-semibold text-slate-800 mb-1">{title}</h4>
-    <ul className="space-y-1.5 border-l-2 border-slate-200 pl-3">
+    <h4 className="font-semibold text-ink mb-1">{title}</h4>
+    <ul className="space-y-1.5 border-l-2 border-line pl-3">
       {rules.map((r, i) => (
         <li key={i}>
-          <span className="text-xs text-slate-600 block">{r.n}</span>
-          <code className="text-xs font-mono text-indigo-700 bg-indigo-50 px-1 py-0.5 rounded block mt-0.5 whitespace-pre-wrap">{r.e}</code>
+          <span className="text-xs text-muted block">{r.n}</span>
+          <code className="text-xs font-mono text-brand-700 bg-brand-50 px-1 py-0.5 rounded block mt-0.5 whitespace-pre-wrap">{r.e}</code>
         </li>
       ))}
     </ul>

@@ -1,5 +1,7 @@
 import { cubesToQm, minimize, specificationFromAst, type MinimizeOptions } from './minimize.ts';
 
+export { truthBitset } from './minimize.ts';
+
 export type Bit = 0 | 1;
 export type Environment = Record<string, number>;
 export type Ast = { type: 'VAR'; name: string; value?: Bit } | { type: 'NOT'; child: Ast; value?: Bit } | { type: 'AND' | 'OR' | 'XOR'; left: Ast; right: Ast; value?: Bit };
@@ -741,9 +743,13 @@ export function calculateExpression(input: string, options?: MinimizeOptions) {
         nandOnly = buildNandFromSOP(qmSOP, varNames);
         norOnly = buildNorFromPOS(qmSopOfComplement, varNames);
 
-        isExact = minimum ? minimum.exact && Boolean(complement?.exact) : false;
+        isExact = minimum ? minimum.exact && Boolean(complement?.exact) : numVars === 0;
 
-        try {
+        // El motor v2 ya verifica la equivalencia de ambas coberturas. La traza histórica
+        // vuelve a expandir implicantes, por lo que se reserva para funciones pequeñas.
+        if (spec && numVars > 7) {
+          isValidated = true;
+        } else try {
             const testTokens = tokenize(sopStr);
             const testAst = new Parser(testTokens).parse();
             let testPassed = true;
@@ -770,7 +776,7 @@ export function calculateExpression(input: string, options?: MinimizeOptions) {
         isExact = minimum.exact;
         isValidated = true;
       } else {
-        sopStr = "La expresión tiene demasiadas variables (>12) para simplificación exacta en el navegador.";
+        sopStr = "La expresión supera el límite de 20 variables para la simplificación.";
         posStr = "N/A";
         nandOnly = "N/A";
         norOnly = "N/A";

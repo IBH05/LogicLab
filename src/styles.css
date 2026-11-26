@@ -21,6 +21,30 @@
   --color-surface: #ffffff;
   --color-line: #e2e8f0;
   --color-chrome: #0f172a;
+  --color-chrome-muted: #cbd5e1;
+  --color-line-strong: #cbd5e1;
+  --color-line-focus: #94a3b8;
+  --color-layer: #f1f5f9;
+
+  --color-success-bg: #f0fdf4;
+  --color-success-soft: #dcfce7;
+  --color-success-line: #86efac;
+  --color-success-accent: #4ade80;
+  --color-success-solid: #15803d;
+  --color-success-ink: #166534;
+  --color-success-strong: #14532d;
+  --color-warn-bg: #fffbeb;
+  --color-warn-soft: #fef3c7;
+  --color-warn-line: #fcd34d;
+  --color-warn-accent: #d97706;
+  --color-warn-ink: #92400e;
+  --color-warn-strong: #78350f;
+  --color-danger-bg: #fef2f2;
+  --color-danger-soft: #fee2e2;
+  --color-danger-line: #fca5a5;
+  --color-danger-accent: #dc2626;
+  --color-danger-ink: #991b1b;
+  --color-danger-strong: #7f1d1d;
 
   /* Metáfora de la señal lógica: 1 = verde, 0 = gris. */
   --color-signal-on: #16a34a;
@@ -36,7 +60,7 @@
 html { scroll-padding-top: 4rem; }
 
 button { cursor: pointer; }
-button:focus-visible, select:focus-visible, a:focus-visible, summary:focus-visible {
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
   outline: 2px solid var(--color-brand-700);
   outline-offset: 3px;
 }
@@ -45,4 +69,17 @@ button:focus-visible, select:focus-visible, a:focus-visible, summary:focus-visib
     animation: none !important;
     transition: none !important;
   }
+}
+
+@media (max-width: 639px) {
+  :is(main, header) :is(button, input, select, summary):not([type="checkbox"], [type="radio"], [type="file"]) {
+    min-block-size: 44px;
+  }
+  :is(main, header) button { min-inline-size: 44px; }
+}
+header a:focus-visible, header button:focus-visible, header summary:focus-visible {
+  outline-color: var(--color-brand-300);
+}
+header dialog :is(a, button):focus-visible {
+  outline-color: var(--color-brand-700);
 }

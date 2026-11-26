@@ -105,6 +105,26 @@ export function cubesToQm(terms: Cube[], count: number): QmResult {
   }).flat()) };
 }
 
+/** Convierte una cobertura verificada en un AST sin volver a parsear texto generado. */
+export function cubesToAst(terms: Cube[], vars: string[]): Ast {
+  const combine = (nodes: Ast[], type: 'AND' | 'OR', fallback: '0' | '1'): Ast => {
+    if (!nodes.length) return { type: 'VAR', name: fallback };
+    while (nodes.length > 1) {
+      const next: Ast[] = [];
+      for (let i = 0; i < nodes.length; i += 2) {
+        next.push(i + 1 < nodes.length ? { type, left: nodes[i], right: nodes[i + 1] } : nodes[i]);
+      }
+      nodes = next;
+    }
+    return nodes[0];
+  };
+  const qm = cubesToQm(terms, vars.length);
+  return combine(qm.terms.map(term => combine(term.map(literal => {
+    const variable: Ast = { type: 'VAR', name: vars[literal.varIdx] };
+    return literal.isNot ? { type: 'NOT', child: variable } : variable;
+  }), 'AND', '1')), 'OR', '0');
+}
+
 type Checkpoint = (stage: string, pct: number) => Generator<MinimizeProgress, void>;
 function* exactCover(spec: FunctionSpec, full: number, checkpoint: Checkpoint, nodeLimit: number) {
   const key = (value: number, mask: number) => value + (full + 1) * mask;

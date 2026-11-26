@@ -54,7 +54,7 @@ export function useMinimize() {
               setStatus('cancelled');
               settle(null);
             } else {
-              const value = { spec: reply.spec, table: reply.table, result: reply.result };
+              const value = { spec: reply.spec, table: reply.table, result: reply.result, complement: reply.complement };
               setResult(value);
               setStatus('done');
               settle(value);

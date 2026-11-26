@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
@@ -203,4 +205,14 @@ test('historial optativo, exportación y borrado eliminan todos los datos asocia
   const { rows: [retired] } = await query('SELECT activo,id_autor FROM ejercicios WHERE id_ejercicio=$1', [id]);
   assert.deepEqual(retired, { activo: false, id_autor: null });
   await query('DELETE FROM ejercicios WHERE id_ejercicio=$1', [id]);
+});
+
+test('el operador puede restablecer una contraseña y revocar todas las sesiones', async () => {
+  const run = promisify(execFile);
+  const { stdout } = await run(process.execPath, ['scripts/admin-reset-password.mjs', bruno.correo]);
+  const reset = /^Contraseña temporal: ([a-zA-Z0-9_-]{32})\s*$/.exec(stdout);
+  assert.ok(reset);
+  assert.equal((await send('/auth/yo', { cookie: bruno.cookie })).status, 401);
+  assert.equal((await login(bruno.correo, nextPassword)).status, 401);
+  assert.equal((await login(bruno.correo, reset[1])).status, 200);
 });
