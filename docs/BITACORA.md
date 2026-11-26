@@ -17,3 +17,11 @@ PostgreSQL 17.12 se verificó mediante los binarios de Windows en un clúster se
 El motor combina Quine–McCluskey, cobertura exacta acotada y una heurística de expansión, irredundancia y reducción. La cobertura se comprueba antes de mostrarla. El worker responde a la cancelación y se termina al cabo de un segundo si queda bloqueado. La calculadora incluye minterms, tabla 0/1/X, Karnaugh, ventana de filas y CSV. El editor puede simplificar circuitos de hasta 16 entradas por salida. La ruta tiene ahora 29 ejercicios.
 
 `npx tsc --noEmit`, `npm run build` y `node scripts/verify-delivery.mjs` finalizaron con código 0. `npx vitest run` obtuvo 79 aprobadas y Chromium obtuvo 29. La prueba de aleatoriedad detectó una pérdida de cobertura durante REDUCE y se corrigió preservando las filas compartidas. Las mediciones están en [RENDIMIENTO.md](RENDIMIENTO.md). La cobertura extensa se resume en pantalla y el editor puede rechazar un dibujo cuyo resultado sea demasiado grande. Se usó un conjunto finito de funciones, no el dominio completo de 20 variables.
+
+## Fase B
+
+Se aplicaron 0002 a 0004 en logiclab_dev y logiclab_test con PostgreSQL 17.12 y se sembraron 29 ejercicios. Se eligió Argon2id con la dependencia nativa autorizada, se incorporaron 307 entradas de bloqueo y se usaron cookies de sesión con expiración deslizante. El progreso y el intento se escriben en una transacción. El historial exige consentimiento mediante la preferencia de la cuenta.
+
+`npm run test:api` obtuvo 12 aprobadas, incluidas 20 peticiones concurrentes para la misma cuenta, borrado, exportación, migración con datos previos e idempotencia. TypeScript, build y el verificador de entrega finalizaron con código 0. Vitest obtuvo 79 aprobadas y Chromium 29. Durante la integración se ajustó el esquema de circuito para permitir la etiqueta vacía que ya genera el editor en compuertas internas. La sesión y Argon2id se probaron en Windows contra PostgreSQL local. Las cabeceras publicadas por Vercel y el driver Neon quedan sin ejecución.
+
+La verificación sirve para retroalimentación de práctica. Las soluciones de referencia se entregan al cliente y el progreso importado del invitado es autodeclarado. El aviso de privacidad requiere revisión institucional.

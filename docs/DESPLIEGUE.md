@@ -76,3 +76,9 @@ Para actualizar, abrir PR, revisar CI e integrar en main. Ante una regresión, u
 Copia .env.example a .env. Con Docker Compose ejecuta `npm run db:up` para crear logiclab_dev y logiclab_test. A continuación ejecuta `npm run db:migrate` y, en otra terminal, `npm run dev:api`. Vite sirve la interfaz y reenvía /api. `npm run db:reset` pide confirmar el nombre de logiclab_dev y exige un servidor local.
 
 Sin Docker, instala PostgreSQL 17 desde [la página oficial](https://www.postgresql.org/download/). Crea un rol de desarrollo con LOGIN y CREATEDB, y dos bases propiedad de ese rol llamadas logiclab_dev y logiclab_test. Ajusta DATABASE_URL al puerto y las credenciales locales. Para `npm run test:api`, apunta DATABASE_URL a logiclab_test. Los valores del entorno del proceso tienen prioridad sobre .env.
+
+Después de migrar, ejecuta `npm run db:seed`. La siembra carga el banco de ejercicios del repositorio y se puede repetir. `APP_ORIGIN` admite orígenes separados por comas y exige el puerto exacto de la interfaz. En desarrollo usa `NODE_ENV=development`.
+
+No hay recuperación automática por correo. Olvidar la contraseña implica perder el acceso hasta que un operador con acceso autorizado a la base ejecute `node --env-file-if-exists=.env scripts/admin-reset-password.mjs <correo>`. La operación revoca todas las sesiones y muestra una contraseña temporal. El correo y el rol son autodeclarados. El rol docente habilita la autoría de ejercicios propios.
+
+El hash Argon2id usa la configuración mínima publicada por [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html). La lista de bloqueo lleva la licencia de SecLists en el servidor. Las llamadas públicas por IP en Vercel toman la [cabecera de la plataforma](https://vercel.com/docs/headers/request-headers) y guardan solo el hash de la dirección.

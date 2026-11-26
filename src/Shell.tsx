@@ -1,3 +1,4 @@
+import Privacy from './components/Privacy';
 import { useEffect, useState } from 'react';
 import { Calculator, CircuitBoard, GraduationCap, House } from 'lucide-react';
 import App from './App';
@@ -8,8 +9,8 @@ import { SiteFooter, SiteHeader, type NavItem } from './components/SiteChrome';
 import { PageContainer, PageHeader } from './components/ui';
 import { circuitFromExpressions, type Circuit } from './logic/circuit';
 
-type View = 'home' | 'calc' | 'editor' | 'exercises';
-const ROUTES: Record<string, View> = { '': 'home', '/': 'home', '/calculadora': 'calc', '/editor': 'editor', '/ejercicios': 'exercises' };
+type View = 'home' | 'calc' | 'editor' | 'exercises' | 'privacy';
+const ROUTES: Record<string, View> = { '': 'home', '/': 'home', '/calculadora': 'calc', '/editor': 'editor', '/ejercicios': 'exercises', '/privacidad': 'privacy' };
 const NAV: (NavItem & { id: View })[] = [
   { id: 'home', label: 'Inicio', href: '#/', icon: House },
   { id: 'calc', label: 'Calculadora', href: '#/calculadora', icon: Calculator },
@@ -49,6 +50,7 @@ export default function Shell() {
       <SiteHeader items={NAV} current={view} onNavigate={id => go(id as View)} />
 
       <div className="flex-1">
+        {view === 'privacy' && <Privacy />}
         {visited.has('home') && <div hidden={view !== 'home'}><Home onOpenInEditor={openInEditor} /></div>}
         {visited.has('calc') && <div hidden={view !== 'calc'}><App onOpenInEditor={openInEditor} /></div>}
 

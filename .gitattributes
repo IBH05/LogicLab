@@ -3,3 +3,4 @@
 *.docx binary
 /calculadora_booleana.tsx -text
 /evidencia/codigo-original/* -text
+/server/db/migrations/000[2-9]_*.sql text eol=lf

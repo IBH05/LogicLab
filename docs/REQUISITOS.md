@@ -36,3 +36,7 @@ Fuente principal: Actividad 5, seis RF y cinco RNF; organización Jira proporcio
 ## Fundaciones de persistencia
 
 La primera migración reproduce las cinco tablas académicas. La CI usa PostgreSQL 17 y las pruebas de integración verifican las restricciones del catálogo y la inmutabilidad de migraciones aplicadas.
+
+## API de cuentas y práctica
+
+El usuario puede registrarse con rol autodeclarado, iniciar sesión, modificar sus preferencias, exportar sus datos y cerrar o borrar la cuenta. Hay pruebas con PostgreSQL para CSRF, cuotas, aislamiento y escritura concurrente de intentos. El historial está desactivado al registrar una cuenta.

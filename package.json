@@ -25,6 +25,7 @@
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.1",
+    "@node-rs/argon2": "^2.2.2",
     "hono": "^4.13.22",
     "lucide-react": "^1.57.0",
     "pg": "^8.23.1",

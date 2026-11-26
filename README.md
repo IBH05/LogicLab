@@ -38,7 +38,7 @@ El público principal son estudiantes de nivel medio superior y superior en sist
 - Deshacer/rehacer, zoom, acomodo automático, autoguardado en el navegador, y exportar/importar JSON, SVG y PNG.
 - **Ruta de aprendizaje** (pestaña «Ejercicios»): 29 problemas de electrónica digital en 6 unidades ordenadas por dificultad (compuertas, tablas de verdad, expresiones, simplificación, circuitos y NAND/NOR). Cada unidad muestra su progreso; el botón «Continuar» retoma el siguiente ejercicio pendiente y al terminar un ejercicio se ofrece el siguiente. Los tipos son escribir la expresión, simplificar, completar tablas de verdad y armar circuitos con restricciones como «solo NAND, máximo 4 compuertas». La respuesta se verifica por **equivalencia lógica**, no por texto, y ante un error se muestra una fila concreta donde difiere. Incluye pistas progresivas, solución (ver la solución anula el progreso de ese ejercicio) y un generador aleatorio de 3 a 5 variables que queda aparte, en «Práctica libre». El orden es una recomendación: ninguna unidad está bloqueada. El progreso se guarda solo en este navegador.
 
-Límites del editor y de los ejercicios: no hay realimentación (los ciclos se rechazan; solo circuitos combinacionales), no se detectan riesgos (*hazards*) y el retardo se mide en niveles de compuertas, no en tiempo. La estimación de chips no reparte compuertas sobrantes entre tipos distintos. Los símbolos son ANSI/IEEE; no hay símbolos IEC. Los ejercicios de simplificar comparan literales contra una solución obtenida con el mismo algoritmo voraz, por lo que una respuesta con menos literales también se acepta. El progreso vive en `localStorage`: no hay cuentas, ni sincronización, ni historial entre dispositivos. En pantallas táctiles el arrastre desde la paleta no está soportado por el navegador: se usa un toque para agregar la compuerta y se arrastra para moverla y cablearla (esa interacción táctil no se ha probado en dispositivos físicos).
+Límites del editor y de los ejercicios: no hay realimentación (los ciclos se rechazan; solo circuitos combinacionales), no se detectan riesgos (*hazards*) y el retardo se mide en niveles de compuertas, no en tiempo. La estimación de chips no reparte compuertas sobrantes entre tipos distintos. Los símbolos son ANSI/IEEE; no hay símbolos IEC. Los ejercicios de simplificar comparan literales contra una solución obtenida con el mismo algoritmo voraz, por lo que una respuesta con menos literales también se acepta. Los invitados conservan el progreso en este navegador. La API admite cuentas, progreso, circuitos e historial optativo. En pantallas táctiles el arrastre desde la paleta no está soportado por el navegador: se usa un toque para agregar la compuerta y se arrastra para moverla y cablearla (esa interacción táctil no se ha probado en dispositivos físicos).
 
 La cobertura voraz **no garantiza un mínimo global**. La referencia de leyes no explica cada paso de una resolución. La exportación DOT es texto; Graphviz no es una dependencia de la aplicación.
 
@@ -72,7 +72,7 @@ La entrada admite hasta 2000 caracteres y 20 variables. Para funciones grandes s
 | Git / GitHub Actions | Historial y configuración CI |
 | Vercel | Destino de despliegue preparado, conexión pendiente |
 
-Las versiones exactas se registran en `package-lock.json`. El navegador procesa toda expresión; no hay API ni base de datos. `src/logic/boolean.ts` contiene el motor independiente de React, y `src/App.tsx` mantiene la interfaz y el renderizado SVG. Ver [arquitectura](docs/ARQUITECTURA.md).
+Las versiones exactas se registran en `package-lock.json`. El navegador procesa las expresiones. La API Hono usa PostgreSQL para las cuentas y los datos sincronizados. `src/logic/boolean.ts` contiene el motor independiente de React, y `src/App.tsx` mantiene la interfaz y el renderizado SVG. Ver [arquitectura](docs/ARQUITECTURA.md).
 
 ```text
 LogicLab/
@@ -204,4 +204,4 @@ Mejoras pendientes: trazas educativas para RF-02/RF-03, revisión con estudiante
 
 ## API local en desarrollo
 
-La base de la API está en server/. La web para invitados se puede usar con Vite por sí solo. Consulta la [instalación de PostgreSQL local](docs/DESPLIEGUE.md#postgresql-local).
+La API está en `server/`. La web para invitados funciona con Vite por sí solo. Para desarrollar las funciones de cuenta, aplica las migraciones y siembra los 29 ejercicios del sistema antes de iniciar la API. Consulta la [instalación de PostgreSQL local](docs/DESPLIEGUE.md#postgresql-local).

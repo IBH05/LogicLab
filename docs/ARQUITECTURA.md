@@ -80,3 +80,9 @@ Los ejercicios se verifican comparando funciones fila por fila (hasta 12 variabl
 ## API y almacenamiento local
 
 Hono atiende /api. El proxy de desarrollo de Vite reenvía las solicitudes al proceso local en 127.0.0.1:8787. La entrada de Vercel usa el adaptador de Hono. El cliente de PostgreSQL selecciona pg o Neon y expone consultas con parámetros y transacciones. Las migraciones SQL son acumulativas; la primera reproduce el original académico byte por byte.
+
+## Cuentas y persistencia
+
+El servidor valida solicitudes con Zod y comprueba el origen en cada mutación. Las sesiones almacenan el SHA-256 de un token aleatorio y las contraseñas usan Argon2id. Las altas, los cambios de contraseña y la eliminación usan transacciones. Los intentos reutilizan el motor de la web y registran su propia versión del ejercicio, el veredicto y los contadores en una sola transacción. Las soluciones de referencia siguen disponibles para el navegador porque se trata de práctica formativa.
+
+Las migraciones 0002 a 0004 incorporan sesiones, límites de uso, metadatos de ejercicios, resueltos y circuitos guardados. Los registros académicos preexistentes se conservan. La siembra publica el banco canónico con claves estables y actualiza su versión cuando cambia una definición.

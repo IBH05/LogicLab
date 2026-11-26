@@ -42,6 +42,7 @@ export function SiteFooter({ items }: { items: NavItem[] }) {
           {items.map(i => <li key={i.id}><a href={i.href} className="underline underline-offset-2 hover:text-ink">{i.label}</a></li>)}
         </ul>
       </div>
+      <a href="#/privacidad" className="mx-auto block w-fit px-4 pb-4 text-sm underline">Privacidad</a>
     </footer>
   );
 }
