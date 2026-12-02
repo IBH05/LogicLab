@@ -2,7 +2,7 @@ import { useCalculatorHistory } from './account/useCalculatorHistory';
 import { CalculatorHistory } from './components/CalculatorHistory';
 import type { MinimizeInput } from './workers/minimizeProtocol';
 import { cubesToQm } from './logic/minimize';
-import { AdvancedTruth, parseMinterms } from './components/AdvancedTruth';
+import { AdvancedTruth } from './components/AdvancedTruth';
 import { useMinimize } from './hooks/useMinimize';
 import { parseExpression } from './logic/circuit';
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -280,18 +280,8 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
   const [error, setError] = useState<string | null>(null);
   // Expresión de los resultados visibles (el campo puede haberse editado después).
   const [calculated, setCalculated] = useState('');
-  const [showKeyboard, setShowKeyboard] = useState(() => {
-    try { return localStorage.getItem('logiclab.keyboard') === 'open'; } catch { return false; }
-  });
-  const toggleKeyboard = () => {
-    setShowKeyboard(!showKeyboard);
-    try { localStorage.setItem('logiclab.keyboard', showKeyboard ? 'closed' : 'open'); } catch { /* Almacenamiento deshabilitado. */ }
-  };
   const [activeTab, setActiveTab] = useState('truth');
   const [showRules, setShowRules] = useState(false);
-  const [byMinterms, setByMinterms] = useState(false);
-  const [names, setNames] = useState('A,B,C');
-  const [terms, setTerms] = useState('Σ m(1,2,5) + d(0,7)');
   const [advanced, setAdvanced] = useState(false);
   const [advancedDiagram, setAdvancedDiagram] = useState(false);
   const [advancedRow, setAdvancedRow] = useState<number | null>(null);
@@ -381,17 +371,12 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
     setSource(null);
     setResults(null);
     setSelectedEvaluationIndex(-1); // Reset evaluación interactiva
-    if (!byMinterms && !input.trim()) {
+    if (!input.trim()) {
       setError("Por favor ingresa una expresión booleana.");
       return;
     }
 
     try {
-      if (byMinterms) {
-        const spec = parseMinterms(names, terms);
-        runAdvanced({ spec }, terms);
-        return;
-      }
       const astInput = parseExpression(input);
       const vars = [...getVariables(astInput)].sort();
       if (vars.length > 20) throw new Error('La calculadora admite hasta 20 variables.');
@@ -507,14 +492,7 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
 
           {/* CAJA DE ENTRADA */}
           <div className="bg-surface rounded-xl shadow-sm border border-line p-6">
-            <button type="button" aria-pressed={byMinterms} disabled={busy} className={buttonClass('secondary', 'md', 'mb-4')} onClick={() => { setByMinterms(value => !value); setError(null); setAdvanced(false); }}>
-              {byMinterms ? 'Usar expresión booleana' : 'Definir por minterms o tabla editable'}
-            </button>
-            {byMinterms ? <div className="space-y-3">
-              <label className="block">Variables (separadas por comas) <input className={accountControl} value={names} onChange={e => setNames(e.target.value)} /></label>
-              <label className="block">Minterms y condiciones X <input className={accountControl} value={terms} onChange={e => setTerms(e.target.value)} /></label>
-              <button type="button" disabled={busy} className={buttonClass('primary')} onClick={handleCalculate}>Calcular</button>
-            </div> : <>
+            <>
             <label htmlFor="expression" className="block text-sm font-medium text-ink-soft mb-2">
               Expresión Booleana
             </label>
@@ -543,10 +521,7 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
 
             <p id="syntax-help" className="mt-2 text-sm text-muted">Usa * para AND, + para OR, ^ para XOR y ! o ' para NOT. BC es una variable; escribe B*C para multiplicar. Se admiten 0 y 1.</p>
             {/* TECLADO EN PANTALLA */}
-            <button type="button" aria-expanded={showKeyboard} aria-controls="keyboard" onClick={toggleKeyboard} className={buttonClass('ghost', 'md', 'mt-2')}>
-              {showKeyboard ? 'Ocultar teclado' : 'Mostrar teclado'}
-            </button>
-            <div id="keyboard" hidden={!showKeyboard} className="mt-2 p-4 bg-canvas border border-line rounded-xl shadow-inner">
+            <div id="keyboard" className="mt-4 p-4 bg-canvas border border-line rounded-xl shadow-inner">
               <div className="flex flex-col gap-3">
                 {/* Variables */}
                 <div className="flex flex-wrap justify-center gap-2">
@@ -584,14 +559,14 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
               </div>
             </div>
 
-            </>}
+            </>
             {(error || (advanced && job.error)) && (
               <div role="alert" className="mt-3 text-danger-ink flex items-center text-sm bg-danger-bg p-2 rounded-md">
                 <AlertTriangle className="w-4 h-4 mr-2 shrink-0" /> {error || job.error}
               </div>
             )}
 
-            {!byMinterms && <div className="mt-4 flex flex-wrap gap-2 items-center">
+            {<div className="mt-4 flex flex-wrap gap-2 items-center">
               <span className="text-xs text-muted uppercase font-semibold">Ejemplos:</span>
               {ejemplos.map((ej, idx) => (
                 <button
@@ -612,8 +587,7 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
           {advanced && job.status === 'cancelled' && <p role="status">Cálculo cancelado.</p>}
           {advanced && job.result && <AdvancedTruth key={revision} spec={job.result.spec} initialTable={job.result.table} result={job.result.result} complement={job.result.complement}
             onEvaluate={source ? row => { setAdvancedRow(row); setAdvancedDiagram(true); } : undefined}
-            editable={byMinterms && job.result.spec.vars.length <= 16} onChange={spec => {
-              setTerms('Σ m(' + spec.on.join(',') + ') + d(' + spec.dc.join(',') + ')');
+            editable={false} onChange={spec => {
               runAdvanced({ spec }, 'Tabla editada (' + spec.vars.join(', ') + ')');
             }} />}
           {advanced && job.result && source && <section className="space-y-3 rounded-card border border-line bg-surface p-4" aria-label="Diagrama de la expresión">

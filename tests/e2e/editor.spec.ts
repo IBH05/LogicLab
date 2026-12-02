@@ -246,8 +246,8 @@ test('tutorial guiado: avanza solo al completar cada paso', async ({ page }) => 
   await page.reload();
   await navigate(page, 'Editor de circuitos');
   await expect(page.getByRole('region', { name: 'Tutorial guiado' })).toHaveCount(0);
-  page.once('dialog', d => d.accept());
   await page.getByRole('button', { name: 'Tutorial', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Empezar', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Tutorial guiado' })).toContainText('Paso 1 de 10');
   await page.getByRole('button', { name: 'Omitir tutorial' }).click();
   await page.getByRole('button', { name: 'Deshacer' }).click(); // recupera el circuito
@@ -407,8 +407,8 @@ test('ruta: «Continuar» retoma el progreso guardado y avisa al completar una u
 
 test('ruta: ver la solución no cuenta como resuelto y los ejercicios aleatorios quedan en práctica libre', async ({ page }) => {
   await page.goto('/#/ejercicios');
-  page.once('dialog', d => d.accept());
   await page.getByRole('button', { name: 'Ver solución' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Ver solución', exact: true }).click();
   await expect(page.getByText('Solución', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Comprobar', exact: true }).click(); // tabla vacía
   await expect(page.getByText(/0 de 29 resueltos/)).toBeVisible();

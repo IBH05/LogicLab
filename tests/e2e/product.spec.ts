@@ -67,8 +67,8 @@ test('registro, importación, circuito, historial, contraseña, exportación y b
     await page.getByLabel('Nombre del circuito').fill('Alarma guardada');
     await page.getByRole('button', { name: 'Guardar circuito', exact: true }).click();
     await expect(page.getByText('Circuito guardado en tu cuenta.')).toBeVisible();
-    page.once('dialog', dialog => dialog.accept());
     await page.getByRole('button', { name: 'Limpiar todo' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Borrar todo', exact: true }).click();
     await page.getByRole('button', { name: 'Mis circuitos' }).click();
     await page.getByRole('button', { name: 'Abrir Alarma guardada' }).click();
     await expect(page.getByText('Circuito «Alarma guardada» abierto.')).toBeVisible();

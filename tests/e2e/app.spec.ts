@@ -37,7 +37,6 @@ test('RF-01/04/05/06 flujo completo y errores', async ({ page }, testInfo) => {
 
 test('RNF-04 diseño adaptable y teclado', async ({ page }, testInfo) => {
   await page.goto('/#/calculadora');
-  await page.getByRole('button', { name: 'Mostrar teclado' }).click();
   await page.getByRole('button', { name: 'A', exact: true }).click();
   await page.getByRole('button', { name: '+ OR', exact: true }).click();
   await page.getByRole('button', { name: 'B', exact: true }).click();

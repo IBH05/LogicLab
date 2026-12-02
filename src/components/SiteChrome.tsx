@@ -117,9 +117,9 @@ export function SiteHeader({ items, current, onNavigate }: { items: NavItem[]; c
           e.currentTarget.open = false;
           e.currentTarget.querySelector('summary')?.focus();
         }}>
-          <summary className="flex min-h-11 max-w-44 cursor-pointer list-none items-center gap-2 rounded-full border border-line py-1 pl-1 pr-3 text-sm font-semibold hover:border-brand-300">
+          <summary aria-label={'Menú de usuario de ' + user.nombre} className="flex min-h-11 max-w-44 cursor-pointer list-none items-center gap-2 rounded-full border border-line py-1 pl-1 pr-3 text-sm font-semibold hover:border-brand-300">
             <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-600 text-white">{user.nombre.slice(0, 1).toUpperCase()}</span>
-            <span className="truncate">{user.nombre}</span><span className="sr-only">, menú de usuario</span><span aria-hidden="true">⌄</span>
+            <span className="truncate">{user.nombre}</span><span aria-hidden="true">⌄</span>
           </summary>
           <div className="absolute right-0 mt-2 min-w-44 rounded-card border border-line bg-surface p-1 text-sm text-ink shadow-raised">{accountLinks}</div>
         </details> : <a href="#/acceso" className="flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full bg-brand-600 px-4 text-sm font-semibold text-white shadow-card transition hover:-translate-y-0.5 hover:bg-brand-700 hover:shadow-raised">

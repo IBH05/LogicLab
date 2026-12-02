@@ -5,6 +5,7 @@ import { exerciseDraftSchema, exerciseFromDraft, type AuthoredExercise, type Exe
 import { api, errorMessage } from '../account/client';
 import { useAccount } from '../account/useAccount';
 import { ExercisePractice } from './ExercisesView';
+import { confirmAction } from './ConfirmDialog';
 import { Button, Card, LinkButton, PageContainer, PageHeader } from './ui';
 
 const control = 'mt-1 min-h-11 w-full rounded-control border border-line bg-surface px-3 py-2 text-ink';
@@ -198,7 +199,7 @@ export default function ExerciseAuthor() {
     finally { setPending(false); }
   };
   const remove = async (record: ExerciseRecord) => {
-    if (!confirm('¿Retirar este ejercicio? Los intentos registrados se conservan.')) return;
+    if (!(await confirmAction({ title: '¿Retirar este ejercicio?', message: 'Los intentos registrados se conservan.', confirmLabel: 'Retirar', danger: true }))) return;
     setPending(true);
     setError('');
     try {

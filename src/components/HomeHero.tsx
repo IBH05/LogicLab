@@ -85,7 +85,7 @@ export function HomeHero({ demo }: { demo: ReactNode }) {
 
   return (
     <section ref={host} aria-label="Presentación" onPointerMove={parallax}
-      className="hero relative isolate overflow-hidden border-b border-line bg-surface text-ink">
+      className="hero relative isolate overflow-hidden bg-surface text-ink">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
         <div className="hero-glow absolute inset-0" />
         <svg className="hero-traces absolute inset-0 h-full w-full" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid slice" fill="none">
@@ -97,6 +97,7 @@ export function HomeHero({ demo }: { demo: ReactNode }) {
             </g>
           ))}
         </svg>
+        <div className="hero-fade absolute inset-x-0 bottom-0 h-40" />
         {FLOATING.map(gate => (
           <div key={gate.type} className="absolute hidden sm:block" style={{ left: gate.left, top: gate.top, translate: `calc(var(--px, 0) * ${gate.depth}px) calc(var(--py, 0) * ${gate.depth}px)` }}>
             <svg width="76" height="40" viewBox="-2 -2 86 44" className="hero-float opacity-70" style={{ animationDelay: gate.delay }}>
@@ -114,7 +115,7 @@ export function HomeHero({ demo }: { demo: ReactNode }) {
           <p className="mt-5 text-lg text-ink-soft">
             Escribe una expresión y mira al instante
             <span className="sr-only"> su tabla de verdad, su mapa de Karnaugh y su circuito.</span>
-            <span aria-hidden="true" className="block min-h-7 font-mono font-bold text-success-solid">{typed}<span className="hero-caret">▍</span></span>
+            <span aria-hidden="true" className="block min-h-7 font-mono font-bold text-brand-600">{typed}<span className="hero-caret">▍</span></span>
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <LinkButton href="#/editor" size="lg" className="shadow-raised transition hover:-translate-y-0.5">Probar el editor</LinkButton>

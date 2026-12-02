@@ -2,7 +2,7 @@ import { useMinimize } from '../hooks/useMinimize';
 import { cubesToAst } from '../logic/minimize';
 import { getVariables, type Ast, type Bit } from '../logic/boolean';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Download, Eraser, LayoutGrid, Lightbulb, Redo2, Trash2, Undo2, Upload, ZoomIn, ZoomOut } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, Eraser, Info, LayoutGrid, Lightbulb, Redo2, Trash2, Undo2, Upload, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   GATE_TYPES, WORKER_SIMPLIFY_LIMIT, autoLayout, canConnect, circuitFromExpressions, circuitIssues, connect, driverMap, emptyCircuit, isGate, isValidLabel,
   makeNode, parseCircuit, pinCount, pruneWires, removeNode, serializeCircuit, simulate, toUniversal, toAst, coneInputs, circuitFromAsts, parseCircuitExpressions,
@@ -11,6 +11,7 @@ import {
 import { CircuitAnalysis } from './CircuitAnalysis';
 import { GATE_W, GateBody, IO_W, inPin, ioColor, outPin, size, wirePath } from './CircuitDiagram';
 import { CircuitLibrary } from './CircuitLibrary';
+import { confirmAction } from './ConfirmDialog';
 import { buttonClass } from './ui';
 import { TUTORIAL_STEPS } from '../logic/tutorial';
 
@@ -109,8 +110,8 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
     const t = setTimeout(() => setTour(k => (k === null ? null : k + 1 >= TUTORIAL_STEPS.length ? k : k + 1)), 900);
     return () => clearTimeout(t);
   }, [tour, tourDone]);
-  const startTour = () => {
-    if (circuit.nodes.length && !confirm('El tutorial empieza con un lienzo vacío. Podrás recuperar tu circuito con «Deshacer». ¿Continuar?')) return;
+  const startTour = async () => {
+    if (circuit.nodes.length && !(await confirmAction({ title: '¿Empezar el tutorial?', message: 'El tutorial empieza con un lienzo vacío. Podrás recuperar tu circuito con «Deshacer».', confirmLabel: 'Empezar' }))) return;
     if (circuit.nodes.length) { commit(emptyCircuit()); setSelected(null); setHighlight(null); setPending(null); setInputValues({}); }
     setTour(0);
   };
@@ -483,7 +484,7 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
           <ToolBtn icon={<Redo2 className="w-4 h-4" />} label="Rehacer" onClick={redo} disabled={!hist.future.length} />
           <ToolBtn icon={<LayoutGrid className="w-4 h-4" />} label="Acomodar" onClick={() => replaceWith(autoLayout(circuit), 'Circuito acomodado.')} disabled={!circuit.nodes.length} />
           <ToolBtn icon={<Trash2 className="w-4 h-4" />} label="Borrar selección" onClick={deleteSelection} disabled={!selected} />
-          {!lockIO && <ToolBtn icon={<Eraser className="w-4 h-4" />} label="Limpiar todo" onClick={() => { if (!circuit.nodes.length || confirm('¿Borrar todo el circuito?')) replaceWith(emptyCircuit(), 'Lienzo limpio.'); }} />}
+          {!lockIO && <ToolBtn icon={<Eraser className="w-4 h-4" />} label="Limpiar todo" onClick={async () => { if (!circuit.nodes.length || await confirmAction({ title: '¿Borrar todo el circuito?', message: 'Se quitarán todas las compuertas y cables. Podrás recuperarlos con «Deshacer».', confirmLabel: 'Borrar todo', danger: true })) replaceWith(emptyCircuit(), 'Lienzo limpio.'); }} />}
           <span className="mx-1 w-px h-5 bg-line-strong" aria-hidden="true" />
           <ToolBtn icon={<ZoomOut className="w-4 h-4" />} label="Alejar" onClick={() => setZoom(z => Math.max(0.5, +(z - 0.15).toFixed(2)))} />
           <span className="text-xs w-10 text-center tabular-nums" aria-live="off">{Math.round(zoom * 100)}%</span>
@@ -632,32 +633,43 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
         </div>
 
         {/* Estado y propiedades */}
-        <div className="p-3 border-t border-line text-sm space-y-2">
-          <p id={helpId} className="text-xs text-muted">Teclado: Tab entra al lienzo y las flechas recorren nodos o destinos. Intro elige la salida y conecta, Espacio alterna una entrada, Escape cancela y Supr elimina la selección.</p>
-          <p role="status" aria-live="polite" className="text-ink-soft min-h-5">{status || 'Toca o haz clic en una entrada para alternarla. Arrastra de una salida a una entrada para conectar. En pantalla táctil, desliza el fondo para desplazar el lienzo.'}</p>
+        <div className="p-3 border-t border-line text-sm space-y-3">
+          <p id={helpId} className="sr-only">Teclado: Tab entra al lienzo y las flechas recorren nodos o destinos. Intro elige la salida y conecta, Espacio alterna una entrada, Escape cancela y Supr elimina la selección.</p>
+          <div role="status" aria-live="polite"
+            className={`flex items-start gap-3 rounded-lg border px-3 py-2.5 text-sm font-medium ${status ? 'border-success-line bg-success-bg text-success-strong' : 'border-brand-200 bg-brand-50 text-ink'}`}>
+            {status ? <CheckCircle2 aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-success-solid" /> : <Info aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" />}
+            <span key={status} className="status-in min-w-0">{status || 'Toca o haz clic en una entrada para alternarla. Arrastra de una salida a una entrada para conectar. En pantalla táctil, desliza el fondo para desplazar el lienzo.'}</span>
+          </div>
+          {errors.length > 0 && circuit.nodes.length > 0 && (
+            <div className="rounded-lg border-2 border-warn-line bg-warn-soft px-3 py-2.5 text-warn-strong">
+              <p className="flex items-center gap-2 font-bold"><AlertTriangle aria-hidden="true" className="h-5 w-5 shrink-0 text-warn-accent" />Revisa tu circuito</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-12 text-sm font-medium">{[...new Set(errors.map(e => e.text))].slice(0, 4).map(t => <li key={t}>{t}</li>)}</ul>
+            </div>
+          )}
           {selectedNode && (
-            <div className="flex flex-wrap items-end gap-3 bg-brand-50 border border-brand-200 rounded-lg p-2">
-              <strong>{NAMES[selectedNode.type]}</strong>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2">
+              <span className="rounded-md bg-brand-600 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-white">{NAMES[selectedNode.type]}</span>
               {(selectedNode.type === 'INPUT' || selectedNode.type === 'OUTPUT') && !lockIO && (
-                <label className="flex items-center gap-2">Nombre
+                <label className="flex items-center gap-2 text-sm font-medium text-ink-soft">Nombre
                   <input value={selectedNode.label} maxLength={12} onChange={e => updateNode(selectedNode.id, { label: e.target.value })}
-                    aria-invalid={!isValidLabel(selectedNode.label)} className="w-24 border border-line-strong rounded px-2 py-1 font-mono bg-surface" />
+                    aria-invalid={!isValidLabel(selectedNode.label)} className="h-9 w-24 rounded-md border border-line-strong bg-surface px-2 font-mono" />
                 </label>
               )}
               {['AND', 'OR', 'NAND', 'NOR'].includes(selectedNode.type) && (
-                <label className="flex items-center gap-2">Entradas
-                  <select value={pinCount(selectedNode)} onChange={e => updateNode(selectedNode.id, { pins: Number(e.target.value) })} className="border border-line-strong rounded px-2 py-1 bg-surface">
+                <label className="flex items-center gap-2 text-sm font-medium text-ink-soft">Entradas
+                  <select value={pinCount(selectedNode)} onChange={e => updateNode(selectedNode.id, { pins: Number(e.target.value) })} className="h-9 rounded-md border border-line-strong bg-surface px-2">
                     {[2, 3, 4].map(k => <option key={k} value={k}>{k}</option>)}
                   </select>
                 </label>
               )}
-              <button onClick={deleteSelection} className="px-2 py-1 rounded border border-danger-line text-danger-ink bg-surface hover:bg-danger-bg">Eliminar</button>
+              <button onClick={deleteSelection} className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-md border border-danger-line bg-surface px-3 text-sm font-semibold text-danger-ink hover:bg-danger-bg"><Trash2 aria-hidden="true" className="h-4 w-4" />Eliminar</button>
             </div>
           )}
           {selected?.kind === 'wire' && <p className="text-brand-800">Cable seleccionado. <button onClick={deleteSelection} className="underline">Eliminarlo</button></p>}
-          {errors.length > 0 && circuit.nodes.length > 0 && (
-            <ul className="text-warn-ink text-xs list-disc pl-5">{[...new Set(errors.map(e => e.text))].slice(0, 4).map(t => <li key={t}>{t}</li>)}</ul>
-          )}
+          <details className="text-xs text-muted">
+            <summary className="cursor-pointer select-none font-medium hover:text-ink">Atajos de teclado</summary>
+            <p className="mt-1">Tab entra al lienzo y las flechas recorren nodos o destinos. Intro elige la salida y conecta, Espacio alterna una entrada, Escape cancela y Supr elimina la selección.</p>
+          </details>
         </div>
       </div>
 

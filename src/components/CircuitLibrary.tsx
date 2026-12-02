@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { api, errorMessage } from '../account/client';
 import { useAccount } from '../account/useAccount';
 import type { Circuit } from '../logic/circuit';
+import { confirmAction } from './ConfirmDialog';
+import { FolderOpen, Save } from 'lucide-react';
 import { Button, LinkButton } from './ui';
 
 type SavedCircuit = { id: string; nombre: string; definicion: Circuit; actualizadoEn: string };
@@ -46,7 +48,7 @@ function AccountCircuitLibrary({ circuit, onOpen }: Props) {
     finally { setBusy(false); }
   };
   const remove = async (item: SavedCircuit) => {
-    if (!confirm('¿Borrar «' + item.nombre + '» de tu cuenta?')) return;
+    if (!(await confirmAction({ title: '¿Borrar este circuito?', message: '«' + item.nombre + '» se eliminará de tu cuenta y no se puede recuperar.', confirmLabel: 'Borrar', danger: true }))) return;
     setBusy(true);
     setProblem('');
     try {
@@ -57,10 +59,16 @@ function AccountCircuitLibrary({ circuit, onOpen }: Props) {
     finally { setBusy(false); }
   };
 
-  return <section className="space-y-3 border-t border-line p-3" aria-label="Circuitos de la cuenta">
-    <div className="flex flex-wrap gap-2">
-      <Button variant="secondary" disabled={busy} onClick={() => { setProblem(''); setMessage(''); setPanel(user ? 'save' : 'guest'); }}>Guardar en mi cuenta</Button>
-      <Button variant="secondary" disabled={busy} onClick={() => void load()}>Mis circuitos</Button>
+  return <section className="space-y-3 rounded-xl border border-brand-200 bg-brand-50 p-4" aria-label="Circuitos de la cuenta">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0">
+        <h3 className="font-bold text-ink">Tus circuitos en la nube</h3>
+        <p className="text-sm text-ink-soft">Guarda este circuito o abre uno que ya hayas guardado.</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={busy} onClick={() => { setProblem(''); setMessage(''); setPanel(user ? 'save' : 'guest'); }}><Save aria-hidden="true" className="h-4 w-4" />Guardar en mi cuenta</Button>
+        <Button variant="secondary" disabled={busy} onClick={() => void load()}><FolderOpen aria-hidden="true" className="h-4 w-4" />Mis circuitos</Button>
+      </div>
     </div>
     {panel === 'guest' && <p className="flex flex-wrap items-center gap-2 text-sm">
       {status === 'offline' ? 'El servicio de cuentas no está disponible.' : 'Inicia sesión para guardar y abrir circuitos de tu cuenta.'}

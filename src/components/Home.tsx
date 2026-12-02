@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useReducedMotion } from '../hooks/useMotion';
 import { CalculatorIcon, GateIcon, TargetIcon } from './Icons';
+import { ToolPreview } from './ToolPreview';
 import { Reveal } from './Reveal';
 import { Skills } from './Skills';
 import { EXERCISES } from '../logic/exercises';
@@ -30,11 +31,11 @@ function CircuitDemo({ onOpenInEditor }: { onOpenInEditor?: (expr: string) => vo
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!auto || reduced) return;
-    const ids = circuit.nodes.filter(n => n.type === 'INPUT').sort((a, b) => a.label.localeCompare(b.label)).map(n => n.id);
     let step = 0;
     const timer = setInterval(() => {
       if (!host.current?.getClientRects().length) return;
-      step = (step + 1) % (2 ** ids.length);
+      step = (step + 1) % 4;
+      const ids = circuit.nodes.filter(n => n.type === 'INPUT').sort((a, b) => (a.label < b.label ? -1 : 1)).map(n => n.id);
       setOn(Object.fromEntries(ids.map((id, i) => [id, ((step >> (ids.length - 1 - i)) & 1) as Bit])));
     }, 1600);
     return () => clearInterval(timer);
@@ -83,11 +84,11 @@ function CircuitDemo({ onOpenInEditor }: { onOpenInEditor?: (expr: string) => vo
 }
 
 const MODULES = [
-  { href: '#/calculadora', icon: CalculatorIcon, title: 'Calculadora booleana', img: 'calculadora',
+  { href: '#/calculadora', icon: CalculatorIcon, title: 'Calculadora booleana', img: 'calculadora' as const,
     text: 'Escribe una expresión y obtén su tabla de verdad, la simplificación paso a paso, las formas canónicas, NAND/NOR y el mapa de Karnaugh.' },
-  { href: '#/editor', icon: GateIcon, title: 'Editor de circuitos', img: 'editor',
+  { href: '#/editor', icon: GateIcon, title: 'Editor de circuitos', img: 'editor' as const,
     text: 'Arrastra compuertas, cablea y enciende interruptores. Mira la tabla, los caminos y el costo en chips mientras construyes.' },
-  { href: '#/ejercicios', icon: TargetIcon, title: 'Ejercicios', img: 'ejercicios',
+  { href: '#/ejercicios', icon: TargetIcon, title: 'Ejercicios', img: 'ejercicios' as const,
     text: `${EXERCISES.length} problemas de electrónica digital con verificación automática, pistas y un generador aleatorio.` },
 ];
 
@@ -120,7 +121,7 @@ export function Home({ onOpenInEditor }: { onOpenInEditor?: (expr: string) => vo
               <li key={href}>
                 <Reveal delay={i * 180} className="h-full">
                   <CardLink href={href} className="tool-card p-0! overflow-hidden flex flex-col">
-                    <span className="block overflow-hidden border-b border-line"><img src={`/capturas/${img}.jpg`} alt="" width={1280} height={720} loading="lazy" className="w-full h-auto bg-canvas" /></span>
+                    <ToolPreview kind={img} />
                     <span className="block p-5">
                       <Icon className="w-7 h-7 text-brand-600 mb-2" aria-hidden="true" />
                       <span className="block font-semibold text-lg text-ink">{title}</span>

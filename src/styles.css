@@ -86,6 +86,7 @@ header dialog :is(a, button):focus-visible {
 
 /* Portada: circuito vivo. La regla de reducir movimiento (arriba) detiene todo esto. */
 .hero-glow { background: radial-gradient(55% 70% at 12% 15%, rgb(129 140 248 / 0.22), transparent 70%), radial-gradient(50% 60% at 90% 85%, rgb(74 222 128 / 0.2), transparent 70%), radial-gradient(rgb(99 102 241 / 0.14) 1px, transparent 1.5px) 0 0 / 24px 24px; }
+.hero-fade { background: linear-gradient(to bottom, transparent, var(--color-canvas)); }
 .hero-traces { mask-image: radial-gradient(48% 65% at 27% 50%, rgb(0 0 0 / 0.12) 55%, black 100%); }
 .hero-accent { background: linear-gradient(90deg, var(--color-brand-600), #0891b2); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .hero-pulse { stroke-dasharray: 6 200; stroke-dashoffset: 6; animation: hero-pulse 7s linear infinite; }
@@ -112,10 +113,10 @@ header dialog :is(a, button):focus-visible {
 @keyframes breathe { 50% { opacity: .55; } }
 .bit-knob { transition: cx .25s ease; }
 .bit-glow { transition: opacity .35s ease; }
-.reveal { transform: translateY(28px); transition: transform .6s ease; }
-.reveal[data-shown="true"] { transform: none; }
+.reveal { opacity: 0; transform: translateY(28px); transition: opacity .6s ease, transform .6s ease; }
+.reveal[data-shown="true"] { opacity: 1; transform: none; }
 .reveal-in { animation: reveal-in .45s ease both; }
-@keyframes reveal-in { from { transform: translateY(10px); } }
+@keyframes reveal-in { from { opacity: 0; transform: translateY(10px); } }
 .cta-letter { display: inline-block; opacity: 0; transform: translateY(.6em) rotate(8deg); transition: opacity .4s ease, transform .5s cubic-bezier(.2,1.6,.4,1); }
 .reveal[data-shown="true"] .cta-letter { opacity: 1; transform: none; }
 .lift { transition: transform .25s ease, box-shadow .25s ease; }
@@ -135,3 +136,50 @@ header dialog :is(a, button):focus-visible {
 .reveal[data-shown="true"] .tool-card:hover img { transform: scale(1.06); }
 .privacy-shield { animation: shield 3.5s ease-in-out infinite; }
 @keyframes shield { 50% { transform: translateY(-7px); } }
+
+/* Confirmación propia */
+.confirm-dialog::backdrop { background: rgb(15 23 42 / 0.45); backdrop-filter: blur(3px); }
+.confirm-dialog[open] { animation: pop .18s ease-out; }
+.confirm-dialog[open]::backdrop { animation: reveal-in .18s ease-out; }
+
+.status-in { animation: reveal-in .3s ease-out; }
+
+/* Vistas previas animadas de las herramientas (ciclo de 6 s) */
+.tp-type { width: 0; animation: tp-type 6s steps(14) infinite; }
+@keyframes tp-type { 0% { width: 0; } 25%, 90% { width: 14ch; } 100% { width: 0; } }
+.tp-row { animation: tp-row 6s infinite; }
+@keyframes tp-row { 0%, 28% { background: transparent; } 32%, 48% { background: var(--color-warn-soft); } 52%, 100% { background: transparent; } }
+.tp-cell { animation: tp-cell 6s infinite; }
+@keyframes tp-cell { 0%, 30% { background: white; } 36%, 60% { background: var(--color-success-bg); } 80%, 100% { background: white; } }
+.tp-chip { animation: tp-chip 6s infinite; opacity: 0; }
+@keyframes tp-chip { 0%, 58% { opacity: 0; transform: translateY(6px); } 66%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+.tp-wire-a, .tp-wire-s { animation: tp-a 6s infinite; }
+.tp-wire-b { animation: tp-b 6s infinite; }
+.tp-wire-c { animation: tp-ab 6s infinite; }
+.tp-wire-s { animation-name: tp-xor; }
+.tp-lamp-s { animation: tp-xor 6s infinite; }
+.tp-lamp-c { animation: tp-ab 6s infinite; }
+.tp-track-a { animation: tp-track 6s infinite; }
+.tp-track-b { animation: tp-track-b 6s infinite; }
+.tp-knob-a { animation: tp-knob 6s infinite; }
+.tp-knob-b { animation: tp-knob-b 6s infinite; }
+.tp-wire-a, .tp-wire-b, .tp-wire-c, .tp-wire-s { opacity: 0; stroke-dasharray: 8 6; }
+@keyframes tp-a { 0%, 12% { opacity: 0; } 18%, 62% { opacity: 1; stroke-dashoffset: -28; } 68%, 100% { opacity: 0; } }
+@keyframes tp-b { 0%, 38% { opacity: 0; } 44%, 86% { opacity: 1; stroke-dashoffset: -28; } 92%, 100% { opacity: 0; } }
+@keyframes tp-ab { 0%, 42% { opacity: 0; } 46%, 60% { opacity: 1; stroke-dashoffset: -28; } 64%, 100% { opacity: 0; } }
+@keyframes tp-xor { 0%, 14% { opacity: 0; } 20%, 38% { opacity: 1; } 42%, 64% { opacity: 0; } 68%, 84% { opacity: 1; } 90%, 100% { opacity: 0; } }
+@keyframes tp-track { 0%, 12% { fill: var(--color-line-strong); } 18%, 62% { fill: var(--color-signal-on); } 68%, 100% { fill: var(--color-line-strong); } }
+@keyframes tp-track-b { 0%, 38% { fill: var(--color-line-strong); } 44%, 86% { fill: var(--color-signal-on); } 92%, 100% { fill: var(--color-line-strong); } }
+.tp-knob-a, .tp-knob-b { cx: 36px; }
+@keyframes tp-knob { 0%, 12% { cx: 36px; } 18%, 62% { cx: 44px; } 68%, 100% { cx: 36px; } }
+@keyframes tp-knob-b { 0%, 38% { cx: 36px; } 44%, 86% { cx: 44px; } 92%, 100% { cx: 36px; } }
+.tp-bar { width: 0; animation: tp-bar 6s infinite; }
+@keyframes tp-bar { 0% { width: 5%; } 30% { width: 33%; } 60%, 90% { width: 100%; } 100% { width: 5%; } }
+.tp-step { animation: tp-step 6s infinite; }
+@keyframes tp-step { 0%, 5% { border-color: var(--color-line); } 10%, 30% { border-color: var(--color-brand-400); background: var(--color-brand-50); } 40%, 100% { border-color: var(--color-line); } }
+.tp-check { transform: scale(0); animation: tp-check 6s infinite; }
+@keyframes tp-check { 0%, 18% { transform: scale(0); } 24%, 92% { transform: scale(1); } 100% { transform: scale(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .tp-type { width: 14ch; } .tp-chip { opacity: 1; } .tp-check { transform: scale(1); } .tp-bar { width: 66%; }
+  .tp-wire-a, .tp-wire-b, .tp-wire-s { opacity: 1; stroke-dasharray: none; }
+}

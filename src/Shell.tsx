@@ -11,6 +11,7 @@ const App = lazy(() => import('./App'));
 const CircuitEditor = lazy(() => import('./components/CircuitEditor').then(module => ({ default: module.CircuitEditor })));
 const ExercisesView = lazy(() => import('./components/ExercisesView').then(module => ({ default: module.ExercisesView })));
 const ExerciseAuthor = lazy(() => import('./components/ExerciseAuthor'));
+import { ConfirmHost } from './components/ConfirmDialog';
 const SharedExercise = lazy(() => import('./components/SharedExercise'));
 const AccessView = lazy(() => import('./components/AccessView'));
 const AccountView = lazy(() => import('./components/AccountView'));
@@ -93,6 +94,7 @@ function Views() {
       Saltar al contenido
     </a>
     <SiteHeader items={NAV} current={view} onNavigate={go} />
+    <ConfirmHost />
     {user && <GuestImport key={user.id} userId={user.id} />}
     <div className="flex-1">
       {visited.has('home') && <div hidden={view !== 'home'}><Home onOpenInEditor={openInEditor} /></div>}

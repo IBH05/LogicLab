@@ -5,7 +5,7 @@ import { readSharedLinks } from '../account/links';
 import type { Answer } from '../shared/schemas';
 import type { AuthoredExercise } from '../shared/exercise-definition';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CheckCircle2, ChevronDown, Circle, Dices, Lightbulb, PartyPopper } from 'lucide-react';
+import { Cloud, CheckCircle2, ChevronDown, Circle, Dices, Lightbulb, PartyPopper } from 'lucide-react';
 import type { Bit } from '../logic/boolean';
 import { checkCircuit, circuitIssues, type Circuit, type CNode } from '../logic/circuit';
 import {
@@ -15,6 +15,7 @@ import {
 import { CircuitEditor } from './CircuitEditor';
 import { KarnaughView } from './KarnaughView';
 import { PATH_ORDER, UNITS, nextAfter, nextRecommended, unitOf, unitProgress, unitStatus } from '../logic/path';
+import { confirmAction } from './ConfirmDialog';
 import { Badge, Button, buttonClass } from './ui';
 
 export type ExerciseAttempt = { respuesta: Answer; duracionMs: number; pistasUsadas: number; vioSolucion: boolean };
@@ -215,7 +216,18 @@ export function ExercisesView() {
           ? <Button className="w-full mb-3" onClick={() => select(recommendedEx.id)}>{done ? 'Continuar' : 'Empezar'}: {recommendedEx.title}</Button>
           : <p role="status" className="mb-3 p-2 rounded-lg bg-success-bg border border-success-line text-sm text-success-strong">¡Completaste toda la ruta! Practica sin límite con los ejercicios aleatorios.</p>}
 
-        {!owner && status !== 'loading' && <p className="mb-3 text-sm text-muted"><a className="text-brand-700 underline" href="#/acceso">Inicia sesión</a> para guardar tu progreso en la nube.</p>}
+        {!owner && status !== 'loading' && (
+          <div className="mb-3 rounded-xl border border-brand-200 bg-brand-50 p-3">
+            <div className="flex items-start gap-3">
+              <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-600 text-white"><Cloud className="h-4 w-4" /></span>
+              <p className="min-w-0 text-sm leading-snug text-ink">
+                <strong className="block">Tu progreso solo está en este navegador</strong>
+                <span className="text-ink-soft">Inicia sesión para no perderlo y verlo en otros equipos.</span>
+              </p>
+            </div>
+            <a href="#/acceso" className={buttonClass('secondary', 'md', 'mt-3 w-full border-brand-300! text-brand-700!')}>Iniciar sesión</a>
+          </div>
+        )}
         {owner && syncMessage && <p role="status" className="mb-3 text-sm text-warn-ink">{syncMessage}</p>}
         <ol className="space-y-2 list-none p-0 max-h-[26rem] overflow-auto pr-1">
           {UNITS.map((u, ui) => {
@@ -347,7 +359,7 @@ export function ExercisePractice({ exercise: ex, preview = false, onSolved, onAn
           <button disabled={hints >= ex.hints.length} onClick={() => setHints(h => h + 1)} className={buttonClass('secondary')}>
             <Lightbulb className="w-4 h-4" /> Pista ({hints}/{ex.hints.length})
           </button>
-          <button onClick={() => { if (revealed || confirm('Si ves la solución, el ejercicio ya no contará como resuelto. ¿Continuar?')) setRevealed(true); }} className={buttonClass('secondary')}>Ver solución</button>
+          <button onClick={async () => { if (revealed || await confirmAction({ title: '¿Ver la solución?', message: 'Si ves la solución, este ejercicio ya no contará como resuelto.', confirmLabel: 'Ver solución' })) setRevealed(true); }} className={buttonClass('secondary')}>Ver solución</button>
         </div>
         {hints > 0 && <ol className="mt-3 list-decimal pl-5 space-y-1 text-sm text-ink">{ex.hints.slice(0, hints).map((h, i) => <li key={i}>{h}</li>)}</ol>}
         {revealed && (
