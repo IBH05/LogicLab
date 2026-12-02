@@ -98,7 +98,7 @@ function AccountSettings({ user, tab }: { user: UserAccount; tab: Tab }) {
 
   return <div className="space-y-5">
     {feedback && tab !== 'guardado' && notice}
-    {tab === 'perfil' && <Card className="max-w-2xl space-y-5">
+    {tab === 'perfil' && <Card className="space-y-5">
       {cardTitle(<UserIcon className="h-5 w-5" />, 'Perfil y preferencias', 'Así te ve LogicLab en la aplicación.')}
       <dl className="grid gap-3 rounded-xl bg-canvas p-4 text-sm sm:grid-cols-2">
         <div><dt className="text-muted">Correo</dt><dd className="break-all font-semibold text-ink">{user.correo}</dd></div>
