@@ -446,7 +446,7 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
             setInputValues({});
           }} />}
           <div className="flex flex-wrap gap-2 items-end">
-            <label className="w-full text-sm font-medium text-ink-soft">Construir desde una expresión (varias salidas separadas por «;»)
+            <label className="min-w-60 flex-1 text-sm font-medium text-ink-soft">Construir desde una expresión (varias salidas separadas por «;»)
               <input value={exprText} onChange={e => setExprText(e.target.value)} onKeyDown={e => e.key === 'Enter' && buildFromText(exprText)}
                 placeholder="Z = B + T'*S*(P+M)" className="mt-1 w-full px-3 py-2 border border-line-strong rounded-lg font-mono bg-canvas" />
             </label>
@@ -470,7 +470,7 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
   // ── Render ──
 
   return (
-    <div className={`grid gap-4 ${showAnalysis ? 'xl:grid-cols-[minmax(0,1fr)_28rem] xl:items-start' : ''}`} onKeyDown={onKeyDown}>
+    <div className={`grid gap-4 ${showAnalysis ? 'xl:grid-cols-[minmax(0,1fr)_27rem] xl:items-start' : ''}`} onKeyDown={onKeyDown}>
       {minimizeJob.status === 'running' && <div role="status" className="flex items-center gap-3"><label>{minimizeJob.progress.stage} <progress max={100} value={minimizeJob.progress.pct} /></label><button type="button" onClick={minimizeJob.cancel}>Cancelar simplificación</button></div>}
       {minimizeJob.error && <p role="alert">{minimizeJob.error}</p>}
       <div className="order-1 min-w-0 bg-surface rounded-xl border border-line overflow-hidden xl:col-start-1 xl:row-start-1">
@@ -706,12 +706,12 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
         </div>
       </div>
 
-      {showAnalysis ? (
-        <div className="order-2 min-w-0 space-y-4 xl:order-none xl:col-start-2 xl:row-start-1">
+      {showAnalysis && (
+        <div className="order-2 min-w-0 xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:sticky xl:top-20">
           <CircuitAnalysis circuit={circuit} inputValues={inputValues} onSetInputs={setInputValues} onHighlight={setHighlight} highlighted={highlight} />
-          {builderBlock}
         </div>
-      ) : builderBlock && <div className="order-3 min-w-0">{builderBlock}</div>}
+      )}
+      {builderBlock && <div className="order-3 min-w-0 xl:col-start-1 xl:row-start-2">{builderBlock}</div>}
     </div>
   );
 }
