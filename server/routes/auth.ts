@@ -36,21 +36,47 @@ auth.post('/login', async c => {
   const { correo, password } = await jsonBody(c, loginSchema);
   await warmPasswordCheck();
   const ip = await reserve(c, 'login:ip:' + clientKey(c), 15, 30);
-  const email = await reserve(c, 'login:correo:' + usageHash(correo), 15, 5);
-  const { rows: [row] } = await query<UserAccount & { password_hash: string }>(`SELECT id_usuario AS id, nombre, correo, rol,
-    guardar_historial AS "guardarHistorial", password_hash FROM usuarios WHERE correo=$1`, [correo]);
-  if (!(await verifyPassword(row?.password_hash, password)) || !row) throw credentialsError();
-  const { password_hash, ...user } = row;
-  const session = await withTransaction(async execute => {
+  const key = usageHash(correo);
+  const result = await withTransaction(async execute => {
+    await execute('INSERT INTO login_bloqueos (clave) VALUES ($1) ON CONFLICT (clave) DO UPDATE SET clave=EXCLUDED.clave', [key]);
+    const { rows: [limit] } = await execute<{ fallos: number; segundos: number }>(`
+      SELECT fallos, GREATEST(0, CEIL(EXTRACT(EPOCH FROM
+        (CASE WHEN vence_en > clock_timestamp() THEN vence_en - clock_timestamp() ELSE interval '0' END))))::int AS segundos
+      FROM login_bloqueos WHERE clave=$1 FOR UPDATE`, [key]);
+    if (limit.fallos === 8 && limit.segundos > 0) return { retryAfter: limit.segundos } as const;
+
+    const { rows: [row] } = await execute<UserAccount & { password_hash: string }>(`SELECT id_usuario AS id, nombre, correo, rol,
+      guardar_historial AS "guardarHistorial", password_hash FROM usuarios WHERE correo=$1`, [correo]);
+    if (!(await verifyPassword(row?.password_hash, password)) || !row) {
+      const failures = limit.segundos > 0 ? limit.fallos + 1 : 1;
+      await execute(`UPDATE login_bloqueos SET fallos=$2,
+        vence_en=CASE WHEN $2::smallint IN (1,8) THEN clock_timestamp() + interval '15 minutes' ELSE vence_en END WHERE clave=$1`,
+      [key, failures]);
+      return { invalid: true } as const;
+    }
+
+    const { password_hash, ...user } = row;
     const { rowCount } = await execute('SELECT 1 FROM usuarios WHERE id_usuario=$1 AND password_hash=$2 FOR UPDATE', [user.id, password_hash]);
     if (!rowCount) throw credentialsError();
+    if (password_hash.startsWith('$argon2id$')) {
+      await execute('UPDATE usuarios SET password_hash=$2 WHERE id_usuario=$1', [user.id, await hashPassword(password)]);
+    }
+    await execute('DELETE FROM login_bloqueos WHERE clave=$1', [key]);
     await execute(`DELETE FROM sesiones WHERE expira_en <= now() AND (id_usuario=$1 OR expira_en < now() - interval '1 day')`, [user.id]);
     await execute("DELETE FROM limites_uso WHERE ventana < now() - interval '2 hours'");
-    return startSession(execute, user.id, c.req.header('User-Agent'));
+    await execute(`DELETE FROM login_bloqueos WHERE clave IN
+      (SELECT clave FROM login_bloqueos WHERE vence_en < now() ORDER BY vence_en LIMIT 100 FOR UPDATE SKIP LOCKED)`);
+    const session = await startSession(execute, user.id, c.req.header('User-Agent'));
+    return { user, session } as const;
   });
-  await Promise.all([refund(ip), refund(email)]);
-  writeSession(c, session.token, session.expires);
-  return c.json(user);
+  if (result.retryAfter !== undefined) {
+    c.header('Retry-After', String(result.retryAfter));
+    throw new ApiError(429, 'limite_de_uso', 'Demasiadas solicitudes. Inténtalo más tarde.');
+  }
+  if (result.invalid) throw credentialsError();
+  await refund(ip);
+  writeSession(c, result.session.token, result.session.expires);
+  return c.json(result.user);
 });
 
 auth.post('/logout', async c => {

@@ -4,6 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { hash as hashArgon2 } from '@node-rs/argon2';
 import { EXERCISES, truthRows } from '../../src/logic/exercises.ts';
 import { circuitFromExpressions } from '../../src/logic/circuit.ts';
 import { seed } from '../../scripts/seed.mjs';
@@ -75,10 +76,13 @@ test('registro normalizado, cookies seguras, login y logout', async () => {
   assert.match(ada.headers.getSetCookie()[0], /Path=\//i);
   assert.match(ada.headers.getSetCookie()[0], /Secure/i);
   const { rows: [row] } = await query('SELECT password_hash, token_hash FROM usuarios JOIN sesiones USING(id_usuario) WHERE id_usuario=$1', [ada.id]);
-  assert.match(row.password_hash, /^\$argon2id\$v=19\$m=19456,t=2,p=1\$/);
+  assert.match(row.password_hash, /^scrypt\$32768\$8\$3\$/);
   assert.deepEqual(row.token_hash, createHash('sha256').update(ada.cookie.slice('ll_session='.length)).digest());
+  await query('UPDATE usuarios SET password_hash=$2 WHERE id_usuario=$1', [ada.id, await hashArgon2(password)]);
   const signed = await login(ada.correo, password.normalize('NFD'));
   assert.equal(signed.status, 200);
+  const { rows: [updated] } = await query('SELECT password_hash FROM usuarios WHERE id_usuario=$1', [ada.id]);
+  assert.match(updated.password_hash, /^scrypt\$/);
   assert.equal((await send('/auth/yo', { cookie: signed.cookie })).body.id, ada.id);
   const logout = await send('/auth/logout', { cookie: signed.cookie, method: 'POST' });
   assert.equal(logout.status, 200);
@@ -122,11 +126,14 @@ test('CSRF, tamaño, campos extra, cabeceras y límites', async () => {
   const absent = await login(unknown, invalid);
   assert.equal(absent.status, existing.status);
   assert.deepEqual(absent.body, existing.body);
-  assert.ok(performance.now() - start > 5, 'la cuenta ausente verifica un hash con Argon2id');
-  for (let i = 0; i < 4; i++) assert.equal((await login(unknown, invalid)).status, 401);
+  assert.ok(performance.now() - start > 5, 'la cuenta ausente verifica un hash con scrypt');
+  for (let i = 0; i < 7; i++) assert.equal((await login(unknown, invalid)).status, 401);
   const throttled = await login(unknown, invalid);
   assert.equal(throttled.status, 429);
-  assert.ok(Number(throttled.headers.get('Retry-After')) > 0);
+  assert.ok(Number(throttled.headers.get('Retry-After')) >= 895);
+  await query("UPDATE login_bloqueos SET vence_en=now() - interval '1 second' WHERE clave=$1",
+    [createHash('sha256').update(unknown).digest('hex')]);
+  assert.equal((await login(unknown, invalid)).status, 401);
 });
 
 test('progreso y circuitos aíslan usuarios; valores con comillas se guardan como texto', async () => {

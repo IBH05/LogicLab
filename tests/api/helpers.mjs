@@ -36,7 +36,10 @@ export async function register(rol = 'estudiante') {
 }
 
 export const login = (correo, value = password) => send('/auth/login', { method: 'POST', data: { correo, password: value } });
-export const resetLimits = () => query('DELETE FROM limites_uso');
+export async function resetLimits() {
+  await query('DELETE FROM limites_uso');
+  await query('DELETE FROM login_bloqueos');
+}
 
 export const sendAttempt = (ref, cookie, respuesta, extra = {}) => send('/ejercicios/' + ref + '/intentos', {
   method: 'POST', cookie, data: { respuesta, duracionMs: 58, pistasUsadas: 0, vioSolucion: false, ...extra },
