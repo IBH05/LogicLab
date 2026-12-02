@@ -42,7 +42,7 @@ La configuración de compilación y la entrada de la API están preparadas para 
 | Output Directory | `dist` |
 | Production Branch | `main` |
 | Variables de entorno | DATABASE_URL, DB_DRIVER, APP_ORIGIN, SESSION_DAYS, NODE_ENV |
-| Rutas | SPA por hash y entrada `/api/[[...route]].ts` |
+| Rutas | SPA por hash y las solicitudes a `/api/*` pasan por `api/handler.ts` |
 
 Con autorización de publicación, iniciar sesión en Vercel, revisar si ya existe un proyecto para este repositorio e importarlo sólo si falta. Autorizar la GitHub App para este repositorio, revisar los ajustes anteriores y desplegar. Confirmar en Settings → Git la conexión y `main` como rama de producción. Los pushes/merges a main deben generar producción y las otras ramas previews según la configuración de la cuenta.
 
