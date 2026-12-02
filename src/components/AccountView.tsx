@@ -1,6 +1,6 @@
 import { useState, type ComponentType, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { AlertTriangle, CheckCircle2, Download, FolderOpen, Trash2 } from 'lucide-react';
-import { api, errorMessage } from '../account/client';
+import { ApiFailure, api, errorMessage } from '../account/client';
 import { useAccount } from '../account/useAccount';
 import { clearAccountCache, type CloudProgress } from '../account/progress';
 import type { Circuit } from '../logic/circuit';
@@ -46,10 +46,19 @@ function AccountSettings({ user, tab }: { user: UserAccount; tab: Tab }) {
     if (!actual) validation.actual = 'Escribe tu contraseña actual.';
     if (nueva.normalize('NFKC').length < 10) validation.nueva = 'Usa al menos 10 caracteres.';
     setErrors(validation);
+    setFeedback(undefined);
     const first = Object.keys(validation)[0];
     if (first) { focusError(form, first); return; }
     void report(async () => {
-      await api('/auth/cambiar-password', { method: 'POST', data: { actual, nueva } });
+      try {
+        await api('/auth/cambiar-password', { method: 'POST', data: { actual, nueva } });
+      } catch (error) {
+        const fieldError = error instanceof ApiFailure && error.details?.find(detail => detail.campo === 'actual');
+        if (!fieldError) throw error;
+        setErrors({ actual: fieldError.motivo });
+        focusError(form, 'actual');
+        return;
+      }
       form.reset();
       setFeedback({ text: 'Contraseña actualizada. Las otras sesiones se cerraron.' });
     });
@@ -113,7 +122,8 @@ function AccountSettings({ user, tab }: { user: UserAccount; tab: Tab }) {
       <Card className="space-y-5">
         {cardTitle(<LockIcon className="h-5 w-5" />, 'Cambiar contraseña', 'Al cambiarla se cierran tus otras sesiones abiertas.')}
         <form className="space-y-4" onSubmit={password} noValidate>
-          <AccountField label="Contraseña actual" name="actual" type="password" autoComplete="current-password" maxLength={128} required error={errors.actual} />
+          <AccountField label="Contraseña actual" name="actual" type="password" autoComplete="current-password" maxLength={128} required error={errors.actual}
+            onChange={() => { if (errors.actual) setErrors(previous => ({ ...previous, actual: '' })); }} />
           <AccountField label="Nueva contraseña" name="nueva" type="password" autoComplete="new-password" maxLength={128} required error={errors.nueva} />
           <p className="text-xs text-muted">Mínimo 10 caracteres. Una frase larga es más segura que una palabra con símbolos.</p>
           <Button type="submit" disabled={busy}>Cambiar contraseña</Button>
@@ -145,10 +155,10 @@ function AccountSettings({ user, tab }: { user: UserAccount; tab: Tab }) {
 }
 
 type Tab = 'guardado' | 'perfil' | 'seguridad';
-const TABS: { id: Tab; label: string; icon: ComponentType<{ className?: string; 'aria-hidden'?: true }> }[] = [
-  { id: 'guardado', label: 'Guardado', icon: FolderOpen },
-  { id: 'perfil', label: 'Perfil', icon: UserIcon },
-  { id: 'seguridad', label: 'Seguridad y datos', icon: LockIcon },
+const TABS: { id: Tab; label: string; hint: string; icon: ComponentType<{ className?: string }> }[] = [
+  { id: 'guardado', label: 'Guardado', hint: 'Circuitos, progreso e historial', icon: FolderOpen },
+  { id: 'perfil', label: 'Perfil', hint: 'Nombre y preferencias', icon: UserIcon },
+  { id: 'seguridad', label: 'Seguridad y datos', hint: 'Contraseña, exportar y borrar cuenta', icon: LockIcon },
 ];
 
 const Stat = ({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) => <div className="rounded-xl border border-line bg-surface p-4 shadow-card">
@@ -192,18 +202,28 @@ function AccountPage({ user, onOpenCircuit }: { user: UserAccount; onOpenCircuit
       </div>
     </header>
 
-    <div role="tablist" aria-label="Secciones de la cuenta" className="inline-flex max-w-full gap-1 overflow-x-auto rounded-full border border-line bg-surface p-1 shadow-card">
-      {TABS.map(item => <button key={item.id} type="button" role="tab" id={'tab-' + item.id} aria-selected={tab === item.id} aria-controls="panel-cuenta" tabIndex={tab === item.id ? 0 : -1}
-        onClick={() => setTab(item.id)} onKeyDown={onKey}
-        className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors ${tab === item.id ? 'bg-brand-600 text-white shadow-sm' : 'text-ink-soft hover:bg-canvas'}`}>
-        <item.icon aria-hidden={true} className="h-4 w-4" />{item.label}
-      </button>)}
+    <div role="tablist" aria-label="Secciones de la cuenta" className="grid gap-2 sm:grid-cols-3">
+      {TABS.map(item => {
+        const active = tab === item.id;
+        return <button key={item.id} type="button" role="tab" id={'tab-' + item.id} aria-selected={active} aria-controls="panel-cuenta" tabIndex={active ? 0 : -1}
+          aria-labelledby={'tab-label-' + item.id} aria-describedby={'tab-hint-' + item.id}
+          onClick={() => setTab(item.id)} onKeyDown={onKey}
+          className={`group flex min-h-16 items-center gap-3 rounded-xl border-2 px-4 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${active ? 'border-brand-600 bg-brand-50 shadow-card' : 'border-line bg-surface hover:border-brand-300 hover:bg-canvas'}`}>
+          <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg ${active ? 'bg-brand-600 text-white' : 'bg-layer text-ink-soft group-hover:bg-brand-50 group-hover:text-brand-700'}`}>
+            <item.icon className="h-5 w-5" />
+          </span>
+          <span className="min-w-0">
+            <span id={'tab-label-' + item.id} className={`block text-sm font-bold ${active ? 'text-brand-800' : 'text-ink'}`}>{item.label}</span>
+            <span id={'tab-hint-' + item.id} className="block text-xs text-muted">{item.hint}</span>
+          </span>
+        </button>;
+      })}
     </div>
 
     <div id="panel-cuenta" role="tabpanel" aria-labelledby={'tab-' + tab} className="status-in" key={tab}>
       {tab === 'guardado'
         ? <SavedTab user={user} circuits={circuits} onOpenCircuit={onOpenCircuit} goProfile={() => setTab('perfil')} progress={progress} />
-        : <AccountSettings user={user} tab={tab} />}
+        : <AccountSettings key={tab} user={user} tab={tab} />}
     </div>
   </div>;
 }
