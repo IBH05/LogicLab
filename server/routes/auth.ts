@@ -95,7 +95,10 @@ auth.post('/cambiar-password', async c => {
   checkPasswordPolicy(nueva, user.correo);
   await withTransaction(async execute => {
     const { rows: [row] } = await execute<{ password_hash: string }>('SELECT password_hash FROM usuarios WHERE id_usuario=$1 FOR UPDATE', [user.id]);
-    if (!(await verifyPassword(row?.password_hash, actual))) throw credentialsError();
+    if (!(await verifyPassword(row?.password_hash, actual))) {
+      const message = 'La contraseña actual no es correcta.';
+      throw new ApiError(401, 'password_actual_incorrecta', message, [{ campo: 'actual', motivo: message }]);
+    }
     await execute('UPDATE usuarios SET password_hash=$2, actualizado_en=now() WHERE id_usuario=$1', [user.id, await hashPassword(nueva)]);
     await execute('DELETE FROM sesiones WHERE id_usuario=$1 AND id_sesion<>$2', [user.id, sessionId]);
   });

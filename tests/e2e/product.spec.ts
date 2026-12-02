@@ -65,7 +65,7 @@ test('registro, importación, circuito, historial, contraseña, exportación y b
     await page.getByRole('button', { name: 'Alarma del laboratorio' }).click();
     await page.getByRole('button', { name: 'Guardar en mi cuenta' }).click();
     await page.getByLabel('Nombre del circuito').fill('Alarma guardada');
-    await page.getByRole('button', { name: 'Guardar circuito', exact: true }).click();
+    await page.getByLabel('Nombre del circuito').press('Enter');
     await expect(page.getByText('Circuito guardado en tu cuenta.')).toBeVisible();
     await page.getByRole('button', { name: 'Limpiar todo' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Borrar todo', exact: true }).click();
@@ -94,8 +94,14 @@ test('registro, importación, circuito, historial, contraseña, exportación y b
     await expect(page.getByRole('region', { name: 'Historial de la calculadora' }).getByText('A+A → A')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Ejercicios que creaste' })).toHaveCount(0);
     await page.getByRole('tab', { name: 'Seguridad y datos' }).click();
-    await page.getByLabel('Contraseña actual', { exact: true }).fill(password);
+    const currentPassword = page.getByLabel('Contraseña actual', { exact: true });
+    await currentPassword.fill('Contraseña incorrecta');
     await page.getByLabel('Nueva contraseña', { exact: true }).fill(changedPassword);
+    await page.getByRole('button', { name: 'Cambiar contraseña', exact: true }).click();
+    await expect(currentPassword).toHaveAccessibleDescription('La contraseña actual no es correcta.');
+    await expect(currentPassword).toBeFocused();
+    await currentPassword.fill(password);
+    await expect(currentPassword).toHaveAttribute('aria-invalid', 'false');
     await page.getByRole('button', { name: 'Cambiar contraseña', exact: true }).click();
     await expect(page.getByText(/Contraseña actualizada/)).toBeVisible();
     password = changedPassword;

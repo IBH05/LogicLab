@@ -69,7 +69,8 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
   const [pending, setPending] = useState<Pending | null>(null);
   const [highlight, setHighlight] = useState<string[] | null>(null);
   const [zoom, setZoom] = useState(1);
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState<{ text: string; kind: 'ok' | 'error' }>();
+  const say = (text: string, kind: 'ok' | 'error' = 'ok') => setStatus({ text, kind });
   const minimizeJob = useMinimize();
   const latestCircuit = useRef(circuit);
   latestCircuit.current = circuit;
@@ -93,8 +94,8 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
   const [activeNode, setActiveNode] = useState('');
 
   const commit = useCallback((next: Circuit) => setHist(h => ({ past: [...h.past.slice(-99), h.present], present: next, future: [] })), []);
-  const undo = () => setHist(h => (h.past.length ? { past: h.past.slice(0, -1), present: h.past[h.past.length - 1], future: [h.present, ...h.future] } : h));
-  const redo = () => setHist(h => (h.future.length ? { past: [...h.past, h.present], present: h.future[0], future: h.future.slice(1) } : h));
+  const undo = () => { if (hist.past.length) say('Cambio deshecho.'); setHist(h => (h.past.length ? { past: h.past.slice(0, -1), present: h.past[h.past.length - 1], future: [h.present, ...h.future] } : h)); };
+  const redo = () => { if (hist.future.length) say('Cambio rehecho.'); setHist(h => (h.future.length ? { past: [...h.past, h.present], present: h.future[0], future: h.future.slice(1) } : h)); };
 
   useEffect(() => {
     onChange?.(circuit);
@@ -146,7 +147,7 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
     const node = makeNode(circuit, type, Math.max(0, Math.round(px / 10) * 10), Math.max(0, Math.round(py / 10) * 10));
     commit({ ...circuit, nodes: [...circuit.nodes, node] });
     setSelected({ kind: 'node', id: node.id });
-    setStatus(`${NAMES[type]} agregada.`);
+    say(`${NAMES[type]} agregada.`);
   };
 
   const deleteSelection = () => {
@@ -154,13 +155,13 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
     if (selected.kind === 'wire') commit({ ...circuit, wires: circuit.wires.filter(w => w.id !== selected.id) });
     else {
       const n = byId.get(selected.id);
-      if (lockIO && n && (n.type === 'INPUT' || n.type === 'OUTPUT')) { setStatus('En este ejercicio no puedes borrar entradas ni salidas.'); return; }
+      if (lockIO && n && (n.type === 'INPUT' || n.type === 'OUTPUT')) { say('En este ejercicio no puedes borrar entradas ni salidas.', 'error'); return; }
       commit(removeNode(circuit, selected.id));
     }
     setSelected(null);
     setHighlight(null);
     if (selected.kind === 'node') setActiveNode('');
-    setStatus(selected.kind === 'node' ? 'Nodo eliminado.' : 'Cable eliminado.');
+    say(selected.kind === 'node' ? 'Nodo eliminado.' : 'Cable eliminado.');
   };
 
   const updateNode = (id: string, patch: Partial<CNode>) => {
@@ -169,15 +170,15 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
 
   const tryConnect = (from: string, to: string, pin: number) => {
     const next = connect(circuit, from, to, pin);
-    if (next === circuit) setStatus('No se puede conectar: formaría un ciclo (no se admite realimentación).');
-    else { commit(next); setStatus('Cable conectado.'); }
+    if (next === circuit) say('No se puede conectar: formaría un ciclo (no se admite realimentación).', 'error');
+    else { commit(next); say('Cable conectado.'); }
   };
 
   const replaceWith = (next: Circuit, message: string) => {
     commit(next);
     setSelected(null); setHighlight(null); setPending(null);
     keyWire.current = null;
-    setStatus(message);
+    say(message);
   };
 
   const minimizedItems = async (items: { name: string; ast: Ast; vars: string[] }[]) => {
@@ -194,7 +195,7 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
   };
 
   const runTransform = async (kind: 'simplify' | 'NAND' | 'NOR') => {
-    if (errors.length) { setStatus('Completa y corrige el circuito antes de transformarlo.'); return; }
+    if (errors.length) { say('Completa y corrige el circuito antes de transformarlo.', 'error'); return; }
     try {
       if (kind === 'simplify') {
         const outputs = circuit.nodes.filter(node => node.type === 'OUTPUT').map(node => {
@@ -211,10 +212,14 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
         const next = toUniversal(circuit, kind);
         replaceWith(next, `Convertido a solo ${kind}: ${next.nodes.filter(n => isGate(n.type)).length} compuertas.`);
       }
-    } catch (e) { setStatus(e instanceof Error ? e.message : 'No se pudo transformar el circuito.'); }
+    } catch (e) { say(e instanceof Error ? e.message : 'No se pudo transformar el circuito.', 'error'); }
   };
 
   const buildFromText = async (text: string, simplified = false) => {
+    if (!text.trim()) {
+      say("Escribe una expresión para dibujar el circuito. Ejemplo: Z = B + T'*S*(P+M)", 'error');
+      return;
+    }
     try {
       if (simplified) {
         const items = await minimizedItems(parseCircuitExpressions(text).map(item => ({ ...item, vars: [...getVariables(item.ast)].sort() })));
@@ -222,7 +227,7 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
         replaceWith(circuitFromAsts(items), 'Circuito construido desde la expresión simplificada.');
       } else replaceWith(circuitFromExpressions(text), 'Circuito construido desde la expresión.');
       setInputValues({});
-    } catch (e) { setStatus(e instanceof Error ? e.message : 'Expresión inválida.'); }
+    } catch (e) { say(e instanceof Error ? e.message : 'Expresión inválida.', 'error'); }
   };
 
   // ── Exportar / importar ──
@@ -260,7 +265,7 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
   };
   const importJson = async (file: File) => {
     try { replaceWith(parseCircuit(await file.text()), `Circuito "${file.name}" cargado.`); }
-    catch (e) { setStatus(e instanceof Error ? e.message : 'No se pudo leer el archivo.'); }
+    catch (e) { say(e instanceof Error ? e.message : 'No se pudo leer el archivo.', 'error'); }
   };
 
   // ── Interacción con el lienzo ──
@@ -328,7 +333,7 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
     if (!pending?.dragging) return;
     const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-in-pin]') as HTMLElement | null;
     if (target) { tryConnect(pending.from, target.dataset.node!, Number(target.dataset.pin)); setPending(null); }
-    else if (Math.hypot(pending.x - pending.sx, pending.y - pending.sy) < 6) { setPending({ ...pending, dragging: false }); setStatus('Origen elegido: haz clic en una entrada de compuerta para conectar (Esc cancela).'); }
+    else if (Math.hypot(pending.x - pending.sx, pending.y - pending.sy) < 6) { setPending({ ...pending, dragging: false }); say('Origen elegido: haz clic en una entrada de compuerta para conectar (Esc cancela).'); }
     else setPending(null);
   };
   const onPinClick = (n: CNode, pin: number) => {
@@ -379,7 +384,7 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
     const to = inPin(target.node, target.pin);
     setPending({ from: connection.from.id, x: to.x, y: to.y, sx: from.x, sy: from.y, dragging: false });
     selectNodeElement(target.node.id)?.querySelector<SVGCircleElement>(`[data-in-pin][data-pin="${target.pin}"]`)?.focus();
-    setStatus(`Destino: entrada ${target.pin + 1} de ${nodeName(target.node)}. Intro para conectar o Escape para cancelar.`);
+    say(`Destino: entrada ${target.pin + 1} de ${nodeName(target.node)}. Intro para conectar o Escape para cancelar.`);
   };
   const endKeyboardWire = () => { keyWire.current = null; setPending(null); };
   const onCanvasKeyDown = (event: React.KeyboardEvent) => {
@@ -400,7 +405,7 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
       } else {
         endKeyboardWire();
         selectNodeElement(connection.from.id)?.querySelector<SVGCircleElement>('[data-out-pin]')?.focus();
-        setStatus('Conexión cancelada.');
+        say('Conexión cancelada.');
       }
       return;
     }
@@ -414,13 +419,13 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
       event.preventDefault();
       const targets = circuit.nodes.flatMap(target => Array.from({ length: pinCount(target) }, (_, pin) => ({ node: target, pin })))
         .filter(target => canConnect(circuit, node.id, target.node.id, target.pin));
-      if (!targets.length) { setStatus('No hay entradas disponibles para conectar esta salida.'); return; }
+      if (!targets.length) { say('No hay entradas disponibles para conectar esta salida.', 'error'); return; }
       keyWire.current = { from: node, targets, position: 0 };
       showKeyboardTarget(keyWire.current);
     } else if (key === ' ' && node?.type === 'INPUT') {
       event.preventDefault();
       setInputValues(values => ({ ...values, [node.id]: values[node.id] ? 0 : 1 }));
-      setStatus(`Entrada ${node.label}: ${inputValues[node.id] ? 0 : 1}.`);
+      say(`Entrada ${node.label}: ${inputValues[node.id] ? 0 : 1}.`);
     } else if ((key === 'Delete' || key === 'Backspace') && node) {
       event.preventDefault();
       event.stopPropagation();
@@ -434,10 +439,38 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
   const selectedNode = selected?.kind === 'node' ? byId.get(selected.id) : undefined;
   const paletteTypes: GateType[] = [...(lockIO ? [] : (['INPUT', 'OUTPUT'] as GateType[])), ...GATE_TYPES.filter(t => allowedGates.includes(t))];
 
+  const builderBlock = showBuilder ? (
+    <div className="min-w-0 bg-surface rounded-xl border border-line p-4 space-y-3">
+          {showAnalysis && <CircuitLibrary circuit={circuit} onOpen={item => {
+            replaceWith(item.definicion, `Circuito «${item.nombre}» abierto.`);
+            setInputValues({});
+          }} />}
+          <div className="flex flex-wrap gap-2 items-end">
+            <label className="w-full text-sm font-medium text-ink-soft">Construir desde una expresión (varias salidas separadas por «;»)
+              <input value={exprText} onChange={e => setExprText(e.target.value)} onKeyDown={e => e.key === 'Enter' && buildFromText(exprText)}
+                placeholder="Z = B + T'*S*(P+M)" className="mt-1 w-full px-3 py-2 border border-line-strong rounded-lg font-mono bg-canvas" />
+            </label>
+            <button onClick={() => buildFromText(exprText)} className={buttonClass('primary')}>Dibujar circuito</button>
+            <button onClick={() => buildFromText(exprText, true)} className={buttonClass('secondary')}>Dibujar simplificado</button>
+          </div>
+          <div className="flex flex-wrap gap-2 items-center">
+            <span className="text-xs uppercase font-semibold text-muted">Ejemplos:</span>
+            {EXAMPLES.map(ex => <button key={ex.label} onClick={() => { setExprText(ex.expr); buildFromText(ex.expr); }} className="text-xs px-2.5 py-1 bg-layer hover:bg-line rounded border border-line">{ex.label}</button>)}
+          </div>
+          <div className="flex flex-wrap gap-2 items-center border-t border-line pt-3">
+            <span className="text-xs uppercase font-semibold text-muted">Transformar el circuito actual:</span>
+            <button onClick={() => runTransform('simplify')} className={buttonClass('secondary')}>Simplificar</button>
+            <button onClick={() => runTransform('NAND')} className={buttonClass('secondary')}>Solo NAND</button>
+            <button onClick={() => runTransform('NOR')} className={buttonClass('secondary')}>Solo NOR</button>
+            <span className="text-xs text-muted">Se pueden deshacer.</span>
+          </div>
+        </div>
+  ) : null;
+
   // ── Render ──
 
   return (
-    <div className={`grid gap-4 ${showAnalysis ? 'xl:grid-cols-[minmax(0,1fr)_27rem] xl:items-start' : ''}`} onKeyDown={onKeyDown}>
+    <div className={`grid gap-4 ${showAnalysis ? 'xl:grid-cols-[minmax(0,1fr)_28rem] xl:items-start' : ''}`} onKeyDown={onKeyDown}>
       {minimizeJob.status === 'running' && <div role="status" className="flex items-center gap-3"><label>{minimizeJob.progress.stage} <progress max={100} value={minimizeJob.progress.pct} /></label><button type="button" onClick={minimizeJob.cancel}>Cancelar simplificación</button></div>}
       {minimizeJob.error && <p role="alert">{minimizeJob.error}</p>}
       <div className="order-1 min-w-0 bg-surface rounded-xl border border-line overflow-hidden xl:col-start-1 xl:row-start-1">
@@ -635,10 +668,10 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
         {/* Estado y propiedades */}
         <div className="p-3 border-t border-line text-sm space-y-3">
           <p id={helpId} className="sr-only">Teclado: Tab entra al lienzo y las flechas recorren nodos o destinos. Intro elige la salida y conecta, Espacio alterna una entrada, Escape cancela y Supr elimina la selección.</p>
-          <div role="status" aria-live="polite"
-            className={`flex items-start gap-3 rounded-lg border px-3 py-2.5 text-sm font-medium ${status ? 'border-success-line bg-success-bg text-success-strong' : 'border-brand-200 bg-brand-50 text-ink'}`}>
-            {status ? <CheckCircle2 aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-success-solid" /> : <Info aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" />}
-            <span key={status} className="status-in min-w-0">{status || 'Toca o haz clic en una entrada para alternarla. Arrastra de una salida a una entrada para conectar. En pantalla táctil, desliza el fondo para desplazar el lienzo.'}</span>
+          <div role={status?.kind === 'error' ? 'alert' : 'status'}
+            className={`flex items-start gap-3 rounded-lg border px-3 py-2.5 text-sm font-medium ${!status ? 'border-brand-200 bg-brand-50 text-ink' : status.kind === 'error' ? 'border-danger-line bg-danger-bg text-danger-ink' : 'border-success-line bg-success-bg text-success-strong'}`}>
+            {!status ? <Info aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" /> : status.kind === 'error' ? <AlertTriangle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-danger-accent" /> : <CheckCircle2 aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-success-solid" />}
+            <span key={status?.text} className="status-in min-w-0">{status?.text ?? 'Toca o haz clic en una entrada para alternarla. Arrastra de una salida a una entrada para conectar. En pantalla táctil, desliza el fondo para desplazar el lienzo.'}</span>
           </div>
           {errors.length > 0 && circuit.nodes.length > 0 && (
             <div className="rounded-lg border-2 border-warn-line bg-warn-soft px-3 py-2.5 text-warn-strong">
@@ -673,39 +706,12 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
         </div>
       </div>
 
-      {showBuilder && (
-        <div className="order-3 xl:order-none xl:col-start-1 xl:row-start-2 min-w-0 bg-surface rounded-xl border border-line p-4 space-y-3">
-          {showAnalysis && <CircuitLibrary circuit={circuit} onOpen={item => {
-            replaceWith(item.definicion, `Circuito «${item.nombre}» abierto.`);
-            setInputValues({});
-          }} />}
-          <div className="flex flex-wrap gap-2 items-end">
-            <label className="flex-1 min-w-60 text-sm font-medium text-ink-soft">Construir desde una expresión (varias salidas separadas por «;»)
-              <input value={exprText} onChange={e => setExprText(e.target.value)} onKeyDown={e => e.key === 'Enter' && buildFromText(exprText)}
-                placeholder="Z = B + T'*S*(P+M)" className="mt-1 w-full px-3 py-2 border border-line-strong rounded-lg font-mono bg-canvas" />
-            </label>
-            <button onClick={() => buildFromText(exprText)} className={buttonClass('primary')}>Dibujar circuito</button>
-            <button onClick={() => buildFromText(exprText, true)} className={buttonClass('secondary')}>Dibujar simplificado</button>
-          </div>
-          <div className="flex flex-wrap gap-2 items-center">
-            <span className="text-xs uppercase font-semibold text-muted">Ejemplos:</span>
-            {EXAMPLES.map(ex => <button key={ex.label} onClick={() => { setExprText(ex.expr); buildFromText(ex.expr); }} className="text-xs px-2.5 py-1 bg-layer hover:bg-line rounded border border-line">{ex.label}</button>)}
-          </div>
-          <div className="flex flex-wrap gap-2 items-center border-t border-line pt-3">
-            <span className="text-xs uppercase font-semibold text-muted">Transformar el circuito actual:</span>
-            <button onClick={() => runTransform('simplify')} className={buttonClass('secondary')}>Simplificar</button>
-            <button onClick={() => runTransform('NAND')} className={buttonClass('secondary')}>Solo NAND</button>
-            <button onClick={() => runTransform('NOR')} className={buttonClass('secondary')}>Solo NOR</button>
-            <span className="text-xs text-muted">Se pueden deshacer.</span>
-          </div>
-        </div>
-      )}
-
-      {showAnalysis && (
-        <div className="order-2 xl:order-none xl:col-start-2 xl:row-start-1 xl:row-span-2 min-w-0 xl:sticky xl:top-4">
+      {showAnalysis ? (
+        <div className="order-2 min-w-0 space-y-4 xl:order-none xl:col-start-2 xl:row-start-1">
           <CircuitAnalysis circuit={circuit} inputValues={inputValues} onSetInputs={setInputValues} onHighlight={setHighlight} highlighted={highlight} />
+          {builderBlock}
         </div>
-      )}
+      ) : builderBlock && <div className="order-3 min-w-0">{builderBlock}</div>}
     </div>
   );
 }
