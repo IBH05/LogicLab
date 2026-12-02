@@ -25,7 +25,7 @@ async function signIn(page: Page, correo: string, password: string) {
   await page.getByLabel('Correo', { exact: true }).fill(correo);
   await page.getByLabel('Contraseña', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Mi cuenta', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Guardado', selected: true })).toBeVisible();
 }
 
 test('registro, importación, circuito, historial, contraseña, exportación y borrado con API real', async ({ page }, info) => {
@@ -47,7 +47,7 @@ test('registro, importación, circuito, historial, contraseña, exportación y b
     await page.getByLabel('Contraseña', { exact: true }).fill(password);
     await page.getByLabel('Acepto el aviso de privacidad.').check();
     await page.getByRole('button', { name: 'Registrarme' }).click();
-    await expect(page.getByRole('heading', { name: 'Mi cuenta', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Estudiante de prueba', exact: true })).toBeVisible();
 
     const importButton = page.getByRole('button', { name: 'Importar 1 ejercicio resuelto de este navegador' });
     await importButton.click();
@@ -74,8 +74,15 @@ test('registro, importación, circuito, historial, contraseña, exportación y b
     await expect(page.getByText('Circuito «Alarma guardada» abierto.')).toBeVisible();
 
     await page.goto('/#/cuenta');
-    await page.getByLabel('Guardar historial de operaciones').check();
-    await page.getByRole('button', { name: 'Guardar preferencias' }).click();
+    await expect(page.getByRole('tab', { name: 'Guardado', selected: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Progreso en ejercicios' }).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '2');
+    await page.getByRole('button', { name: 'Abrir Alarma guardada en el editor' }).click();
+    await expect(page.getByRole('group', { name: 'Diagrama del circuito' }).locator('circle[r="7"]').first()).toBeVisible();
+    await page.goto('/#/cuenta');
+    await page.getByRole('button', { name: 'Activarlo en Perfil' }).click();
+    await page.getByText('Guardar historial de operaciones', { exact: true }).click();
+    await expect(page.getByRole('switch')).toBeChecked();
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
     await expect(page.getByText('Preferencias guardadas.')).toBeVisible();
     await page.goto('/#/calculadora');
     await page.getByLabel('Expresión Booleana').fill('A+A');
@@ -84,6 +91,9 @@ test('registro, importación, circuito, historial, contraseña, exportación y b
     await expect(page.getByText('A+A → A')).toBeVisible();
 
     await page.goto('/#/cuenta');
+    await expect(page.getByRole('region', { name: 'Historial de la calculadora' }).getByText('A+A → A')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Ejercicios que creaste' })).toHaveCount(0);
+    await page.getByRole('tab', { name: 'Seguridad y datos' }).click();
     await page.getByLabel('Contraseña actual', { exact: true }).fill(password);
     await page.getByLabel('Nueva contraseña', { exact: true }).fill(changedPassword);
     await page.getByRole('button', { name: 'Cambiar contraseña', exact: true }).click();
@@ -106,9 +116,13 @@ test('registro, importación, circuito, historial, contraseña, exportación y b
     await page.getByRole('button', { name: 'Cerrar sesión', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Bienvenido de nuevo' })).toBeVisible();
     await signIn(page, correo, password);
-    await page.getByRole('button', { name: 'Borrar mi cuenta' }).click();
-    await page.getByLabel('Contraseña para borrar la cuenta').fill(password);
-    await page.getByRole('button', { name: 'Confirmar borrado' }).click();
+    await page.getByRole('button', { name: 'Borrar Alarma guardada' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Borrar', exact: true }).click();
+    await expect(page.getByText('Circuito borrado.')).toBeVisible();
+    await page.getByRole('tab', { name: 'Seguridad y datos' }).click();
+    await page.getByRole('button', { name: 'Borrar mi cuenta…' }).click();
+    await page.getByLabel('Contraseña para confirmar').fill(password);
+    await page.getByRole('button', { name: 'Sí, borrar todo' }).click();
     await expect(page.getByRole('heading', { name: 'Bienvenido de nuevo' })).toBeVisible();
     expect((await page.request.get('/api/auth/yo')).status()).toBe(401);
   } finally {

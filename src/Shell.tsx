@@ -70,11 +70,15 @@ function Views() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
+  const openCircuit = (circuit: Circuit) => {
+    setSeed(circuit);
+    setEditorKey(value => value + 1);
+    go('editor');
+  };
+
   const openInEditor = (expression: string) => {
     try {
-      setSeed(circuitFromExpressions(expression));
-      setEditorKey(value => value + 1);
-      go('editor');
+      openCircuit(circuitFromExpressions(expression));
     } catch { /* La calculadora ya validó la expresión. */ }
   };
 
@@ -115,7 +119,7 @@ function Views() {
         {view === 'owner' && <ExerciseAuthor />}
         {view === 'shared' && <SharedExercise key={hash} code={hash.slice(4)} />}
         {view === 'access' && <AccessView />}
-        {view === 'account' && <AccountView />}
+        {view === 'account' && <AccountView onOpenCircuit={openCircuit} />}
         {view === 'privacy' && <Privacy />}
       </Suspense>
     </div>
