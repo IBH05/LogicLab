@@ -13,6 +13,7 @@ import {
 } from './logic/boolean';
 import { KarnaughView } from './components/KarnaughView';
 import { PageHeader, buttonClass } from './components/ui';
+import { accountControl } from './components/AccessView';
 
 // ==========================================
 // 3.5 VISUALIZADOR DE CIRCUITOS (SVG)
@@ -277,6 +278,15 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
   const [input, setInput] = useState('');
   const [results, setResults] = useState<CalculationResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Expresión de los resultados visibles (el campo puede haberse editado después).
+  const [calculated, setCalculated] = useState('');
+  const [showKeyboard, setShowKeyboard] = useState(() => {
+    try { return localStorage.getItem('logiclab.keyboard') === 'open'; } catch { return false; }
+  });
+  const toggleKeyboard = () => {
+    setShowKeyboard(!showKeyboard);
+    try { localStorage.setItem('logiclab.keyboard', showKeyboard ? 'closed' : 'open'); } catch { /* Almacenamiento deshabilitado. */ }
+  };
   const [activeTab, setActiveTab] = useState('truth');
   const [showRules, setShowRules] = useState(false);
   const [byMinterms, setByMinterms] = useState(false);
@@ -298,11 +308,11 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
   const inputRef = useRef<HTMLInputElement>(null);
 
   const ejemplos = [
-    { label: "Ejemplo 1 (SOP básico)", expr: "D = Pwr * (H + R) * B" },
-    { label: "Ejemplo 2 (De Morgan)", expr: "Rpluma = (S * P)' + A * C'" },
-    { label: "Ejemplo 3 (Complejo)", expr: "F = (A+B)*(A'+C) + B*C" },
-    { label: "Ejemplo 4 (XOR)", expr: "Out = A ^ B ^ C" },
-    { label: "Ejemplo NAND (Singular)", expr: "F = A + B*C" }
+    { label: "Suma de productos", expr: "D = Pwr * (H + R) * B" },
+    { label: "De Morgan", expr: "Rpluma = (S * P)' + A * C'" },
+    { label: "Término redundante", expr: "F = (A+B)*(A'+C) + B*C" },
+    { label: "XOR de 3 variables", expr: "Out = A ^ B ^ C" },
+    { label: "Para convertir a NAND", expr: "F = A + B*C" }
   ];
 
   const handleKeyClick = (key: string) => {
@@ -392,6 +402,7 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
       }
       const result = calculateExpression(input, {});
       setResults(result);
+      setCalculated(input);
       if (result.isValidated) history.record(input, result.sop);
       const ast = result.ast;
       setAnnotatedAst(ast); // Ast base sin evaluar
@@ -496,13 +507,13 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
 
           {/* CAJA DE ENTRADA */}
           <div className="bg-surface rounded-xl shadow-sm border border-line p-6">
-            <button type="button" aria-pressed={byMinterms} disabled={busy} className="mb-4 rounded border border-line-strong px-3 py-2" onClick={() => { setByMinterms(value => !value); setError(null); setAdvanced(false); }}>
+            <button type="button" aria-pressed={byMinterms} disabled={busy} className={buttonClass('secondary', 'md', 'mb-4')} onClick={() => { setByMinterms(value => !value); setError(null); setAdvanced(false); }}>
               {byMinterms ? 'Usar expresión booleana' : 'Definir por minterms o tabla editable'}
             </button>
             {byMinterms ? <div className="space-y-3">
-              <label className="block">Variables (separadas por comas) <input className="block w-full rounded border border-line-strong p-2" value={names} onChange={e => setNames(e.target.value)} /></label>
-              <label className="block">Minterms y condiciones X <input className="block w-full rounded border border-line-strong p-2" value={terms} onChange={e => setTerms(e.target.value)} /></label>
-              <button type="button" disabled={busy} className="rounded bg-brand-600 px-4 py-2 text-white" onClick={handleCalculate}>Calcular</button>
+              <label className="block">Variables (separadas por comas) <input className={accountControl} value={names} onChange={e => setNames(e.target.value)} /></label>
+              <label className="block">Minterms y condiciones X <input className={accountControl} value={terms} onChange={e => setTerms(e.target.value)} /></label>
+              <button type="button" disabled={busy} className={buttonClass('primary')} onClick={handleCalculate}>Calcular</button>
             </div> : <>
             <label htmlFor="expression" className="block text-sm font-medium text-ink-soft mb-2">
               Expresión Booleana
@@ -523,16 +534,19 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
               />
               <button
                 onClick={handleCalculate}
-                className="flex items-center justify-center px-6 py-3 bg-brand-600 hover:bg-brand-700 text-white font-medium rounded-lg transition-colors shadow-sm"
+                className={buttonClass('primary', 'lg')}
               >
-                <Play className="w-4 h-4 mr-2 fill-current" />
+                <Play className="w-4 h-4 fill-current" />
                 Calcular
               </button>
             </div>
 
             <p id="syntax-help" className="mt-2 text-sm text-muted">Usa * para AND, + para OR, ^ para XOR y ! o ' para NOT. BC es una variable; escribe B*C para multiplicar. Se admiten 0 y 1.</p>
             {/* TECLADO EN PANTALLA */}
-            <div className="mt-4 p-4 bg-canvas border border-line rounded-xl shadow-inner">
+            <button type="button" aria-expanded={showKeyboard} aria-controls="keyboard" onClick={toggleKeyboard} className={buttonClass('ghost', 'md', 'mt-2')}>
+              {showKeyboard ? 'Ocultar teclado' : 'Mostrar teclado'}
+            </button>
+            <div id="keyboard" hidden={!showKeyboard} className="mt-2 p-4 bg-canvas border border-line rounded-xl shadow-inner">
               <div className="flex flex-col gap-3">
                 {/* Variables */}
                 <div className="flex flex-wrap justify-center gap-2">
@@ -593,7 +607,7 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
 
           {advanced && busy && <div className="flex flex-wrap items-center gap-3" role="status">
             <label>{job.progress.stage} <progress max={100} value={job.progress.pct} /></label>
-            <button type="button" className="rounded border border-line-strong px-3 py-2" onClick={job.cancel} disabled={job.status === 'cancelling'}>Cancelar</button>
+            <button type="button" className={buttonClass('secondary')} onClick={job.cancel} disabled={job.status === 'cancelling'}>Cancelar</button>
           </div>}
           {advanced && job.status === 'cancelled' && <p role="status">Cálculo cancelado.</p>}
           {advanced && job.result && <AdvancedTruth key={revision} spec={job.result.spec} initialTable={job.result.table} result={job.result.result} complement={job.result.complement}
@@ -604,8 +618,8 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
             }} />}
           {advanced && job.result && source && <section className="space-y-3 rounded-card border border-line bg-surface p-4" aria-label="Diagrama de la expresión">
             <div className="flex flex-wrap gap-2">
-              <button type="button" aria-expanded={advancedDiagram} className="min-h-11 rounded-control border border-line-strong px-3" onClick={() => setAdvancedDiagram(value => !value)}>Diagrama lógico</button>
-              {onOpenInEditor && <button type="button" className="min-h-11 rounded-control border border-line-strong px-3" onClick={() => onOpenInEditor(source.text)}>Abrir en el editor de circuitos</button>}
+              <button type="button" aria-expanded={advancedDiagram} className={buttonClass('secondary')} onClick={() => setAdvancedDiagram(value => !value)}>Diagrama lógico</button>
+              {onOpenInEditor && <button type="button" className={buttonClass('secondary')} onClick={() => onOpenInEditor(source.text)}>Abrir en el editor de circuitos</button>}
             </div>
             {advancedDiagram && <>
               {advancedRow !== null && <p>Fila {advancedRow} · Salida {job.result.table[advancedRow]}</p>}
@@ -626,7 +640,7 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
                   <button
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`whitespace-nowrap px-5 py-3.5 text-sm font-medium border-b-2 transition-colors ${
+                    className={`shrink-0 whitespace-nowrap px-5 py-3.5 text-sm font-medium border-b-2 transition-colors ${
                       activeTab === tab.id
                         ? 'border-brand-600 text-brand-700 bg-surface'
                         : 'border-transparent text-muted hover:text-ink-soft hover:bg-layer'
@@ -637,8 +651,8 @@ export default function App({ onOpenInEditor }: { onOpenInEditor?: (expression: 
                 ))}
                 {onOpenInEditor && (
                   <button
-                    onClick={() => onOpenInEditor(input)}
-                    className="ml-auto whitespace-nowrap my-1.5 mr-3 px-3 py-1.5 text-sm font-medium rounded-lg bg-brand-600 text-white hover:bg-brand-700"
+                    onClick={() => onOpenInEditor(calculated)}
+                    className="ml-auto shrink-0 whitespace-nowrap my-1.5 mr-3 px-3 py-1.5 text-sm font-medium rounded-lg bg-brand-600 text-white hover:bg-brand-700"
                   >
                     Abrir en el editor de circuitos
                   </button>

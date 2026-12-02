@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildNandFromSOP, buildNorFromPOS, formatPOS, formatSOP } from '../logic/boolean';
 import { cubesToQm, type FunctionSpec, type MinimizeResult } from '../logic/minimize';
 import { KarnaughView } from './KarnaughView';
+import { buttonClass } from './ui';
 
 const ROW_HEIGHT = 44;
 const HEIGHT = 396;
@@ -82,7 +83,7 @@ export function AdvancedTruth({ spec, initialTable, result, complement, editable
     {result.timedOut && <p role="status">Se agotó el presupuesto de cálculo. La cobertura devuelta fue verificada.</p>}
     <p>{vars.length} variables · {spec.on.length} minterms activos · {total - spec.on.length - spec.dc.length} apagados · {spec.dc.length} condiciones X · {result.terms.length} términos de cobertura</p>
     {sop && <p className="break-all font-mono" aria-label="Suma de productos simplificada">{sop}</p>}
-    <button type="button" className="rounded border border-line px-3 py-2" onClick={download} disabled={exporting}>{exporting ? 'Preparando CSV…' : 'Descargar CSV'}</button>
+    <button type="button" className={buttonClass('secondary')} onClick={download} disabled={exporting}>{exporting ? 'Preparando CSV…' : 'Descargar CSV'}</button>
     {exportError && <p role="alert">No se pudo preparar el archivo CSV.</p>}
     {vars.length <= 16 && <div className="overflow-auto" style={{ maxHeight: HEIGHT }} tabIndex={0}
       role="region" aria-label="Tabla de verdad con desplazamiento" onScroll={event => setScroll(event.currentTarget.scrollTop)}>
@@ -103,9 +104,9 @@ export function AdvancedTruth({ spec, initialTable, result, complement, editable
         </tbody>
       </table>
     </div>}
-    {editable && !!Object.keys(changes).length && <button type="button" className="rounded border border-line px-3 py-2" onClick={apply}>Minimizar tabla editada</button>}
+    {editable && !!Object.keys(changes).length && <button type="button" className={buttonClass('secondary')} onClick={apply}>Minimizar tabla editada</button>}
     {complement && <>
-      <button type="button" aria-expanded={showForms} className="rounded border border-line px-3 py-2" onClick={() => setShowForms(value => !value)}>
+      <button type="button" aria-expanded={showForms} className={buttonClass('secondary')} onClick={() => setShowForms(value => !value)}>
         Formas canónicas, POS y NAND/NOR
       </button>
       {showForms && <div className="space-y-2 break-all text-sm">
@@ -122,7 +123,7 @@ export function AdvancedTruth({ spec, initialTable, result, complement, editable
       </div>}
     </>}
     {vars.length <= 5 && <>
-      <button type="button" aria-expanded={showMap} className="rounded border border-line px-3 py-2" onClick={() => setShowMap(value => !value)}>Mapa de Karnaugh</button>
+      <button type="button" aria-expanded={showMap} className={buttonClass('secondary')} onClick={() => setShowMap(value => !value)}>Mapa de Karnaugh</button>
       {showMap && <KarnaughView vars={vars} minterms={spec.on} dc={spec.dc} qm={qm} />}
     </>}
   </section>;

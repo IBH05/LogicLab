@@ -1,9 +1,14 @@
-import { useMemo, useState } from 'react';
-import { Calculator, Check, CircuitBoard, GraduationCap } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useReducedMotion } from '../hooks/useMotion';
+import { CalculatorIcon, GateIcon, TargetIcon } from './Icons';
+import { Reveal } from './Reveal';
+import { Skills } from './Skills';
 import { EXERCISES } from '../logic/exercises';
 import type { Bit } from '../logic/boolean';
-import { analyzeOutput, circuitCost, circuitFromExpressions, simulate, toUniversal } from '../logic/circuit';
+import { analyzeOutput, circuitFromExpressions, simulate } from '../logic/circuit';
 import { CircuitDiagram } from './CircuitDiagram';
+import { HomeHero } from './HomeHero';
+import { BitStory } from './BitStory';
 import { Accordion, Badge, Button, Card, CardLink, LinkButton, Section } from './ui';
 
 type Preset = { id: string; label: string; expr: string; caption: string };
@@ -20,6 +25,20 @@ function CircuitDemo({ onOpenInEditor }: { onOpenInEditor?: (expr: string) => vo
   const [on, setOn] = useState<Record<string, Bit>>({});
   const [lastPreset, setLastPreset] = useState(presetId);
   if (lastPreset !== presetId) { setLastPreset(presetId); setOn({}); }
+  const reduced = useReducedMotion();
+  const [auto, setAuto] = useState(true);
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!auto || reduced) return;
+    const ids = circuit.nodes.filter(n => n.type === 'INPUT').sort((a, b) => a.label.localeCompare(b.label)).map(n => n.id);
+    let step = 0;
+    const timer = setInterval(() => {
+      if (!host.current?.getClientRects().length) return;
+      step = (step + 1) % (2 ** ids.length);
+      setOn(Object.fromEntries(ids.map((id, i) => [id, ((step >> (ids.length - 1 - i)) & 1) as Bit])));
+    }, 1600);
+    return () => clearInterval(timer);
+  }, [auto, reduced, circuit]);
 
   const inputs = useMemo(() => circuit.nodes.filter(n => n.type === 'INPUT').sort((a, b) => (a.label < b.label ? -1 : 1)), [circuit]);
   const outputs = useMemo(() => circuit.nodes.filter(n => n.type === 'OUTPUT').sort((a, b) => (a.label < b.label ? -1 : 1)), [circuit]);
@@ -30,7 +49,7 @@ function CircuitDemo({ onOpenInEditor }: { onOpenInEditor?: (expr: string) => vo
   const summary = `${inputs.map(i => `${i.label}=${on[i.id] ?? 0}`).join(', ')}: ${outputs.map(o => `${o.label}=${values.get(o.id) ?? '?'}`).join(', ')}`;
 
   return (
-    <div className="bg-white text-ink rounded-2xl p-5 shadow-raised w-full max-w-xl" aria-label="Demostración con un circuito real">
+    <div ref={host} onPointerDown={() => setAuto(false)} onKeyDown={() => setAuto(false)} className="bg-white text-ink rounded-2xl p-5 shadow-raised w-full max-w-xl" aria-label="Demostración con un circuito real">
       <div role="group" aria-label="Circuito de ejemplo" className="flex flex-wrap gap-1 mb-3">
         {PRESETS.map(p => (
           <button key={p.id} aria-pressed={presetId === p.id} onClick={() => setPresetId(p.id)}
@@ -40,7 +59,7 @@ function CircuitDemo({ onOpenInEditor }: { onOpenInEditor?: (expr: string) => vo
       <p className="text-sm text-ink-soft mb-2">{preset.caption} <span className="text-muted">Haz clic en las entradas para encenderlas.</span></p>
       <CircuitDiagram circuit={circuit} inputValues={on} label={`Circuito: ${preset.label}`} className="w-full h-auto bg-canvas rounded-control border border-line"
         onToggleInput={id => setOn(v => ({ ...v, [id]: v[id] ? 0 : 1 }))} />
-      <p aria-live="polite" className="sr-only">{summary}</p>
+      <p aria-live={auto ? 'off' : 'polite'} className="sr-only">{summary}</p>
       <table className="mt-3 w-full text-center text-sm font-mono border border-line">
         <caption className="sr-only">Tabla de verdad de {preset.label}</caption>
         <thead className="bg-slate-100"><tr>
@@ -64,77 +83,26 @@ function CircuitDemo({ onOpenInEditor }: { onOpenInEditor?: (expr: string) => vo
 }
 
 const MODULES = [
-  { href: '#/calculadora', icon: Calculator, title: 'Calculadora booleana', img: 'calculadora', alt: '',
+  { href: '#/calculadora', icon: CalculatorIcon, title: 'Calculadora booleana', img: 'calculadora',
     text: 'Escribe una expresión y obtén su tabla de verdad, la simplificación paso a paso, las formas canónicas, NAND/NOR y el mapa de Karnaugh.' },
-  { href: '#/editor', icon: CircuitBoard, title: 'Editor de circuitos', img: 'editor', alt: '',
+  { href: '#/editor', icon: GateIcon, title: 'Editor de circuitos', img: 'editor',
     text: 'Arrastra compuertas, cablea y enciende interruptores. Mira la tabla, los caminos y el costo en chips mientras construyes.' },
-  { href: '#/ejercicios', icon: GraduationCap, title: 'Ejercicios', img: 'ejercicios', alt: '',
+  { href: '#/ejercicios', icon: TargetIcon, title: 'Ejercicios', img: 'ejercicios',
     text: `${EXERCISES.length} problemas de electrónica digital con verificación automática, pistas y un generador aleatorio.` },
 ];
 
 const PATH = [
-  { n: 1, title: 'Explora', text: 'Juega con la compuerta de arriba y entiende cómo cambia la salida.' },
+  { n: 1, title: 'Explora', text: 'Juega con el circuito del inicio y entiende cómo cambia la salida.' },
   { n: 2, title: 'Calcula', text: 'Pasa una expresión por la calculadora y revisa cada paso de su simplificación.' },
   { n: 3, title: 'Construye', text: 'Dibuja el circuito, conviértelo a solo NAND y compara cuántos chips necesitas.' },
   { n: 4, title: 'Practica', text: 'Resuelve problemas reales y recibe retroalimentación inmediata.' },
 ];
 
-const ALARM = "Z = B + T'*S*(P+M)";
-
-/** Cifras del caso de la alarma, calculadas con el mismo motor que usa la aplicación. */
-function useAlarm() {
-  return useMemo(() => {
-    const base = circuitFromExpressions(ALARM);
-    const out = base.nodes.find(n => n.type === 'OUTPUT')!.id;
-    const a = analyzeOutput(base, out)!;
-    return { rows: a.rows.length, ones: a.minterms.length, sop: a.sop, andOr: circuitCost(base), nand: circuitCost(toUniversal(base, 'NAND')) };
-  }, []);
-}
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
-function AlarmCase() {
-  const alarm = useAlarm();
-  const [view, setView] = useState<'andor' | 'nand'>('andor');
-  const cost = view === 'andor' ? alarm.andOr : alarm.nand;
-  const steps = [
-    { title: 'El enunciado', body: <p>La alarma de un laboratorio suena si hay puerta abierta o movimiento con el sistema armado, o si se pulsa el botón de pánico. Con el interruptor de mantenimiento activo, solo suena con el pánico.</p> },
-    { title: 'La expresión', body: <p><code className="font-mono bg-slate-100 rounded px-1.5 py-0.5 break-words">{ALARM}</code></p> },
-    { title: 'La tabla de verdad', body: <p>{alarm.rows} filas, {alarm.ones} con salida 1. Simplificada: <code className="font-mono bg-slate-100 rounded px-1.5 py-0.5 break-words">Z = {alarm.sop}</code></p> },
-    { title: 'El circuito', body: <p>Se dibuja solo desde la expresión o lo armas tú con el ratón. Cada cable cambia de color según lleve un 0 o un 1.</p> },
-    { title: 'Solo NAND', body: <p>Si el laboratorio solo tiene un chip 7400, el editor reconstruye el circuito con NAND y compara el costo.</p> },
-  ];
-  return (
-    <Card className="grid lg:grid-cols-2 gap-6" padded>
-      <ol className="space-y-4 list-none p-0 m-0">
-        {steps.map((st, i) => (
-          <li key={st.title} className="flex gap-3">
-            <span className="shrink-0 w-8 h-8 rounded-full bg-brand-600 text-white font-bold flex items-center justify-center" aria-hidden="true">{i + 1}</span>
-            <div className="min-w-0"><h3 className="font-semibold text-ink">{st.title}</h3><div className="text-sm text-ink-soft mt-0.5">{st.body}</div></div>
-          </li>
-        ))}
-      </ol>
-      <div className="min-w-0">
-        <div role="group" aria-label="Versión del circuito" className="flex gap-2 mb-3">
-          <button aria-pressed={view === 'andor'} onClick={() => setView('andor')} className={`px-3 py-1.5 rounded-control border text-sm font-semibold ${view === 'andor' ? 'bg-brand-600 text-white border-brand-600' : 'bg-surface border-slate-300 hover:bg-slate-50'}`}>Con AND, OR y NOT</button>
-          <button aria-pressed={view === 'nand'} onClick={() => setView('nand')} className={`px-3 py-1.5 rounded-control border text-sm font-semibold ${view === 'nand' ? 'bg-brand-600 text-white border-brand-600' : 'bg-surface border-slate-300 hover:bg-slate-50'}`}>Solo NAND</button>
-        </div>
-        <img key={view} src={`/capturas/${view === 'andor' ? 'alarma-circuito' : 'alarma-nand'}.jpg`} width={798} height={322} loading="lazy"
-          alt={view === 'andor' ? 'Circuito de la alarma con compuertas OR, AND y NOT; la salida Z se enciende cuando hay pánico.' : 'El mismo circuito de la alarma construido solo con compuertas NAND.'}
-          className="w-full h-auto rounded-control border border-line bg-canvas" />
-        <p aria-live="polite" className="mt-3 text-sm text-ink-soft">
-          <strong className="text-ink">{plural(cost.gates, 'compuerta', 'compuertas')}</strong> · {plural(cost.gateInputs, 'entrada', 'entradas')} de compuerta · {plural(cost.chips, 'circuito integrado', 'circuitos integrados')} estimados
-        </p>
-      </div>
-    </Card>
-  );
-}
-
 const FAQ = [
-  { id: 'cuenta', question: '¿Necesito crear una cuenta?', answer: <p>No. Todo se calcula en tu navegador y no hay registro ni servidor de aplicación.</p> },
-  { id: 'progreso', question: '¿Dónde se guarda mi progreso?', answer: <p>En este navegador (<code>localStorage</code>): los ejercicios resueltos y el último circuito del editor. Si borras los datos del sitio o cambias de equipo, empiezas de cero. Puedes guardar un circuito aparte exportándolo a JSON.</p> },
+  { id: 'cuenta', question: '¿Necesito crear una cuenta?', answer: <p>No. Todo se calcula en tu navegador y puedes practicar como invitado. La cuenta es opcional y sirve para continuar desde otros navegadores y guardar circuitos.</p> },
+  { id: 'progreso', question: '¿Dónde se guarda mi progreso?', answer: <><p>Como invitado, en este navegador (<code>localStorage</code>): los ejercicios resueltos y el último circuito del editor. Si borras los datos del sitio o cambias de equipo, empiezas de cero.</p><p>Con una cuenta, tu progreso y los circuitos que guardes quedan asociados a ella. También puedes exportar un circuito a JSON.</p></> },
   { id: 'limite', question: '¿Cuántas variables admite?', answer: <><p>La calculadora minimiza hasta 20 variables y muestra la tabla hasta 16. Para funciones mayores puedes descargar el CSV. El editor simplifica hasta 16 entradas y el mapa de Karnaugh se muestra de 1 a 5 variables.</p></> },
-  { id: 'minimo', question: '¿La simplificación siempre da la expresión mínima?', answer: <p>No está garantizado. Se usa Quine-McCluskey con una cobertura voraz, que puede no encontrar el mínimo global. Siempre se comprueba que el resultado sea equivalente a la expresión original.</p> },
+  { id: 'minimo', question: '¿La simplificación siempre da la expresión mínima?', answer: <p>No siempre. La calculadora busca el mínimo exacto en funciones de hasta 10 variables; con más variables, o si se agota el presupuesto de cálculo, usa un método heurístico. El resultado indica cuál de los dos casos es.</p> },
   { id: 'movil', question: '¿Funciona en el celular?', answer: <p>La página se adapta a pantallas pequeñas, pero no se ha probado en dispositivos físicos. En pantallas táctiles el navegador no permite arrastrar desde la paleta: toca una compuerta para agregarla y luego arrástrala para moverla y cablearla.</p> },
   { id: 'exportar', question: '¿Puedo exportar mis circuitos?', answer: <p>Sí: a imagen SVG o PNG para un reporte, y a JSON para volver a abrirlos después.</p> },
 ];
@@ -142,57 +110,46 @@ const FAQ = [
 export function Home({ onOpenInEditor }: { onOpenInEditor?: (expr: string) => void } = {}) {
   return (
     <div className="text-ink-soft font-sans">
-      <section aria-label="Presentación" className="bg-gradient-to-br from-brand-800 via-brand-600 to-violet-700 text-white">
-        <div className="max-w-6xl mx-auto px-4 py-12 md:py-16 grid md:grid-cols-2 gap-10 items-center">
-          <div>
-            <h1 className="text-3xl md:text-5xl font-extrabold tracking-tight leading-tight">Aprende lógica digital construyendo circuitos</h1>
-            <p className="mt-4 text-lg text-brand-50">Escribe una expresión o arrastra compuertas, y mira al instante la tabla de verdad, la simplificación y el circuito. Pruébalo aquí mismo.</p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <LinkButton href="#/editor" variant="inverse" size="lg">Probar el editor</LinkButton>
-              <LinkButton href="#/calculadora" variant="outline-inverse" size="lg">Usar la calculadora</LinkButton>
-            </div>
-            <ul aria-label="Características" className="mt-6 flex flex-wrap gap-x-5 gap-y-2 list-none p-0 text-sm text-brand-50">
-              {['Sin cuentas', 'Corre en tu navegador', 'Tu progreso queda en tu equipo'].map(t => (
-                <li key={t} className="inline-flex items-center gap-1.5"><Check className="w-4 h-4" aria-hidden="true" />{t}</li>
-              ))}
-            </ul>
-          </div>
-          <div className="flex justify-center md:justify-end"><CircuitDemo onOpenInEditor={onOpenInEditor} /></div>
-        </div>
-      </section>
+      <HomeHero demo={<CircuitDemo onOpenInEditor={onOpenInEditor} />} />
+      <BitStory />
 
       <main className="max-w-6xl mx-auto px-4 py-12 space-y-16">
         <Section id="h-herr" title="Tres herramientas, un solo flujo" description="Empieza donde prefieras: lo que calculas se puede abrir en el editor, y lo que construyes se puede practicar en los ejercicios.">
           <ul className="grid md:grid-cols-3 gap-4 list-none p-0">
-            {MODULES.map(({ href, icon: Icon, title, text, img, alt }) => (
+            {MODULES.map(({ href, icon: Icon, title, text, img }, i) => (
               <li key={href}>
-                <CardLink href={href} className="p-0! overflow-hidden flex flex-col">
-                  <img src={`/capturas/${img}.jpg`} alt={alt} width={1280} height={720} loading="lazy" className="w-full h-auto border-b border-line bg-canvas" />
-                  <span className="block p-5">
-                    <Icon className="w-7 h-7 text-brand-600 mb-2" aria-hidden="true" />
-                    <span className="block font-semibold text-lg text-ink">{title}</span>
-                    <span className="block text-ink-soft mt-1 text-sm">{text}</span>
-                    <span className="inline-block mt-3 text-brand-700 font-medium text-sm">Abrir →</span>
-                  </span>
-                </CardLink>
+                <Reveal delay={i * 180} className="h-full">
+                  <CardLink href={href} className="tool-card p-0! overflow-hidden flex flex-col">
+                    <span className="block overflow-hidden border-b border-line"><img src={`/capturas/${img}.jpg`} alt="" width={1280} height={720} loading="lazy" className="w-full h-auto bg-canvas" /></span>
+                    <span className="block p-5">
+                      <Icon className="w-7 h-7 text-brand-600 mb-2" aria-hidden="true" />
+                      <span className="block font-semibold text-lg text-ink">{title}</span>
+                      <span className="block text-ink-soft mt-1 text-sm">{text}</span>
+                      <span className="inline-block mt-3 text-brand-700 font-medium text-sm">Abrir →</span>
+                    </span>
+                  </CardLink>
+                </Reveal>
               </li>
             ))}
           </ul>
         </Section>
 
-        <Section id="h-caso" title="De un enunciado a un circuito" description="Un problema real, resuelto en cinco pasos con las mismas herramientas de esta página.">
-          <AlarmCase />
-        </Section>
+        <Reveal><Section id="h-skills" title="¿Qué puedes hacer?" description="Mira las capacidades en acción.">
+          <Skills />
+        </Section></Reveal>
 
         <Section id="h-ruta" title="Cómo aprender con LogicLab">
           <ol className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 list-none p-0">
             {PATH.map(p => (
               <li key={p.n}>
-                <Card className="h-full">
-                  <span className="inline-flex w-8 h-8 rounded-full bg-brand-600 text-white font-bold items-center justify-center mb-2" aria-hidden="true">{p.n}</span>
-                  <h3 className="font-semibold text-ink">{p.title}</h3>
-                  <p className="text-sm text-ink-soft mt-1">{p.text}</p>
-                </Card>
+                <Reveal delay={p.n * 120} className="h-full">
+                  <Card className="lift relative h-full overflow-hidden">
+                    <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1 bg-brand-500" style={{ opacity: p.n / 4 }} />
+                    <span className="inline-flex w-10 h-10 rounded-full bg-brand-50 text-brand-700 text-lg font-extrabold items-center justify-center mb-3" aria-hidden="true">{p.n}</span>
+                    <h3 className="font-semibold text-ink">{p.title}</h3>
+                    <p className="text-sm text-ink-soft mt-1">{p.text}</p>
+                  </Card>
+                </Reveal>
               </li>
             ))}
           </ol>
@@ -219,14 +176,16 @@ export function Home({ onOpenInEditor }: { onOpenInEditor?: (expr: string) => vo
           <Accordion items={FAQ} />
         </Section>
 
-        <section aria-labelledby="h-cta" className="rounded-card bg-gradient-to-br from-brand-800 to-brand-600 text-white p-8 text-center">
-          <h2 id="h-cta" className="text-2xl font-bold">Empieza en un minuto</h2>
-          <p className="mt-2 text-brand-50 max-w-xl mx-auto">El editor incluye un tutorial guiado (se abre solo la primera vez y después con el botón «Tutorial») que te lleva paso a paso a construir tu primera compuerta.</p>
-          <div className="mt-5 flex flex-wrap justify-center gap-3">
-            <LinkButton href="#/editor" variant="inverse" size="lg">Ir al editor</LinkButton>
-            <LinkButton href="#/ejercicios" variant="outline-inverse" size="lg">Ver los ejercicios <Badge tone="neutral">{EXERCISES.length}</Badge></LinkButton>
+        <Reveal><section aria-labelledby="h-cta" className="cta-bg rounded-3xl border border-line p-8 text-center md:p-14">
+          <h2 id="h-cta" aria-label="Construye" className="text-5xl font-extrabold tracking-tight text-ink md:text-8xl">
+            {[...'Construye'].map((letter, i) => <span key={i} aria-hidden="true" className="cta-letter" style={{ transitionDelay: `${200 + i * 70}ms` }}>{letter}</span>)}
+          </h2>
+          <p className="mt-4 text-ink-soft max-w-xl mx-auto">El editor incluye un tutorial guiado (se abre solo la primera vez y después con el botón «Tutorial») que te lleva paso a paso a construir tu primera compuerta.</p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <LinkButton href="#/editor" size="lg">Ir al editor</LinkButton>
+            <LinkButton href="#/ejercicios" variant="secondary" size="lg">Ver los ejercicios <Badge tone="neutral">{EXERCISES.length}</Badge></LinkButton>
           </div>
-        </section>
+        </section></Reveal>
       </main>
     </div>
   );

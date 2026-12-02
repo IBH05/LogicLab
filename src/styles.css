@@ -57,7 +57,7 @@
 }
 
 /* La cabecera es sticky: el foco y los anclajes no deben quedar tapados por ella. */
-html { scroll-padding-top: 4rem; }
+html { scroll-padding-top: 5rem; }
 
 button { cursor: pointer; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
@@ -83,3 +83,55 @@ header a:focus-visible, header button:focus-visible, header summary:focus-visibl
 header dialog :is(a, button):focus-visible {
   outline-color: var(--color-brand-700);
 }
+
+/* Portada: circuito vivo. La regla de reducir movimiento (arriba) detiene todo esto. */
+.hero-glow { background: radial-gradient(55% 70% at 12% 15%, rgb(129 140 248 / 0.22), transparent 70%), radial-gradient(50% 60% at 90% 85%, rgb(74 222 128 / 0.2), transparent 70%), radial-gradient(rgb(99 102 241 / 0.14) 1px, transparent 1.5px) 0 0 / 24px 24px; }
+.hero-traces { mask-image: radial-gradient(48% 65% at 27% 50%, rgb(0 0 0 / 0.12) 55%, black 100%); }
+.hero-accent { background: linear-gradient(90deg, var(--color-brand-600), #0891b2); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hero-pulse { stroke-dasharray: 6 200; stroke-dashoffset: 6; animation: hero-pulse 7s linear infinite; }
+.hero-float { animation: hero-float 9s ease-in-out infinite; }
+.hero-caret { animation: hero-caret 1s steps(1) infinite; }
+@keyframes hero-pulse { to { stroke-dashoffset: -200; } }
+@keyframes hero-float { 50% { transform: translateY(-14px) rotate(5deg); } }
+@keyframes hero-caret { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hero-pulse { display: none; } }
+
+/* Cabecera */
+.nav-pill:hover .nav-icon { animation: nudge .45s ease; }
+@keyframes nudge { 40% { transform: translateY(-3px) rotate(-8deg); } }
+
+/* Fondos claros */
+.bit-bg { background: radial-gradient(rgb(100 116 139 / 0.18) 1px, transparent 1.5px) 0 0 / 22px 22px, linear-gradient(var(--color-canvas), #eef2ff 50%, var(--color-canvas)); }
+.access-bg, .cta-bg { background: radial-gradient(45% 60% at 10% 10%, rgb(129 140 248 / 0.22), transparent 70%), radial-gradient(45% 60% at 90% 90%, rgb(74 222 128 / 0.2), transparent 70%), var(--color-surface); }
+.access-art { background: linear-gradient(150deg, var(--color-brand-50), var(--color-success-bg)); }
+
+/* Movimiento */
+.flow { stroke-dasharray: 22 100; stroke-dashoffset: 22; animation: flow 2.4s linear infinite; }
+@keyframes flow { to { stroke-dashoffset: -100; } }
+.lamp-breathe { animation: breathe 2.4s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .55; } }
+.bit-knob { transition: cx .25s ease; }
+.bit-glow { transition: opacity .35s ease; }
+.reveal { transform: translateY(28px); transition: transform .6s ease; }
+.reveal[data-shown="true"] { transform: none; }
+.reveal-in { animation: reveal-in .45s ease both; }
+@keyframes reveal-in { from { transform: translateY(10px); } }
+.cta-letter { display: inline-block; opacity: 0; transform: translateY(.6em) rotate(8deg); transition: opacity .4s ease, transform .5s cubic-bezier(.2,1.6,.4,1); }
+.reveal[data-shown="true"] .cta-letter { opacity: 1; transform: none; }
+.lift { transition: transform .25s ease, box-shadow .25s ease; }
+.lift:hover { transform: translateY(-6px); box-shadow: var(--shadow-raised); }
+.pop { animation: pop .4s ease both; }
+@keyframes pop { from { opacity: 0; } }
+.grow-up { transform-origin: bottom; animation: grow-up .6s ease both; }
+@keyframes grow-up { from { transform: scaleY(0); } }
+@media (prefers-reduced-motion: reduce) { .reveal, .cta-letter { opacity: 1; transform: none; } .flow { stroke-dasharray: none; } }
+
+.slide-progress { transform-origin: left; animation: slide-progress linear both; }
+@keyframes slide-progress { from { transform: scaleX(0); } }
+
+/* Tarjetas de herramientas: la captura se acerca al aparecer y al pasar el cursor. */
+.tool-card img { transition: transform .9s ease; transform: scale(1.14); }
+.reveal[data-shown="true"] .tool-card img { transform: none; }
+.reveal[data-shown="true"] .tool-card:hover img { transform: scale(1.06); }
+.privacy-shield { animation: shield 3.5s ease-in-out infinite; }
+@keyframes shield { 50% { transform: translateY(-7px); } }

@@ -1,3 +1,4 @@
+import { buttonClass } from './ui';
 import { useMinimize } from '../hooks/useMinimize';
 import { cubesToQm } from '../logic/minimize';
 import { useMemo, useState } from 'react';
@@ -90,7 +91,7 @@ export function CircuitAnalysis({ circuit, inputValues, onSetInputs, onHighlight
         <div role="tablist" aria-label="Vistas de análisis" className="flex overflow-x-auto flex-1">
           {TABS.map(t => (
             <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
-              className={`whitespace-nowrap px-3 py-3 text-sm font-medium border-b-2 ${tab === t.id ? 'border-brand-600 text-brand-700 bg-surface' : 'border-transparent text-muted hover:bg-layer'}`}>
+              className={`shrink-0 whitespace-nowrap px-3 py-3 text-sm font-medium border-b-2 ${tab === t.id ? 'border-brand-600 text-brand-700 bg-surface' : 'border-transparent text-muted hover:bg-layer'}`}>
               {t.label}
             </button>
           ))}
@@ -138,7 +139,7 @@ export function CircuitAnalysis({ circuit, inputValues, onSetInputs, onHighlight
 
         {analysis?.complete && tab === 'expr' && analysis.vars.length > SYNC_LIMIT && analysis.vars.length <= WORKER_SIMPLIFY_LIMIT && (
           <div className="space-y-3">
-            <button type="button" disabled={wideJob.status === 'running'} className="rounded border border-line px-3 py-2" onClick={() => {
+            <button type="button" disabled={wideJob.status === 'running'} className={buttonClass('secondary')} onClick={() => {
               const ast = toAst(stable, analysis.node.id);
               if (ast) { setJobKey(structKey + analysis.node.id); void wideJob.run({ ast, vars: analysis.vars }); }
             }}>Simplificar salida</button>

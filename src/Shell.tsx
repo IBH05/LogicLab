@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type MouseEvent } from 'react';
-import { Calculator, CircuitBoard, GraduationCap, House } from 'lucide-react';
+import { CalculatorIcon, GateIcon, HomeIcon, TargetIcon } from './components/Icons';
 import { AccountProvider, useAccount } from './account/useAccount';
 import { GuestImport } from './components/GuestImport';
 import { Home } from './components/Home';
@@ -22,10 +22,10 @@ const ROUTES: Record<string, View> = {
   '/privacidad': 'privacy', '/mis-ejercicios': 'owner', '/cuenta': 'account', '/acceso': 'access',
 };
 const NAV: NavItem[] = [
-  { id: 'home', label: 'Inicio', href: '#/', icon: House },
-  { id: 'calc', label: 'Calculadora', href: '#/calculadora', icon: Calculator },
-  { id: 'editor', label: 'Editor de circuitos', href: '#/editor', icon: CircuitBoard },
-  { id: 'exercises', label: 'Ejercicios', href: '#/ejercicios', icon: GraduationCap },
+  { id: 'home', label: 'Inicio', href: '#/', icon: HomeIcon },
+  { id: 'calc', label: 'Calculadora', href: '#/calculadora', icon: CalculatorIcon },
+  { id: 'editor', label: 'Editor de circuitos', href: '#/editor', icon: GateIcon },
+  { id: 'exercises', label: 'Ejercicios', href: '#/ejercicios', icon: TargetIcon },
 ];
 const fromHash = (hash: string): View => {
   const path = hash.replace(/^#/, '');
@@ -40,6 +40,13 @@ function Views() {
   const { user } = useAccount();
   const [hash, setHash] = useState(() => window.location.hash);
   const view = fromHash(hash);
+  useEffect(() => {
+    const names: Record<View, string> = {
+      home: 'Inicio', calc: 'Calculadora booleana', editor: 'Editor de circuitos', exercises: 'Ejercicios',
+      privacy: 'Privacidad', owner: 'Mis ejercicios', shared: 'Ejercicio compartido', account: 'Mi cuenta', access: 'Acceso',
+    };
+    document.title = `${names[view]} | LogicLab`;
+  }, [view]);
   // Las herramientas visitadas conservan sus datos y el estado de deshacer.
   const [visited, setVisited] = useState<Set<View>>(() => new Set([view]));
   const [seed, setSeed] = useState<Circuit | undefined>();

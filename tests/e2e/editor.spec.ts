@@ -176,6 +176,7 @@ test('accesibilidad y diseño adaptable del editor y los ejercicios', async ({ p
 });
 
 test('inicio: demo interactiva, navegación y enlaces directos', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(page.getByRole('heading', { level: 1, name: /Aprende lógica digital/ })).toBeVisible();
   // demo con un circuito real: medio sumador (S = A xor B, C = A and B)
   const demo = page.getByLabel('Demostración con un circuito real');
@@ -297,7 +298,7 @@ test('fase 1: tokens de diseño, marca y pie navegables', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Editor de circuitos lógicos');
 });
 
-test('fase 2: módulos con capturas, caso de la alarma y preguntas frecuentes', async ({ page }) => {
+test('inicio: módulos con capturas, demostraciones y preguntas frecuentes', async ({ page }) => {
   await page.goto('/#/');
   // las tres capturas de los módulos cargan de verdad
   const imgs = page.locator('main a img');
@@ -309,21 +310,17 @@ test('fase 2: módulos con capturas, caso de la alarma y preguntas frecuentes', 
   }
   await expect(page.getByRole('link', { name: /Calculadora booleana/ })).toHaveAttribute('href', '#/calculadora');
 
-  // caso real: las cifras salen del motor y cambian al alternar la versión
-  const caso = page.getByRole('region', { name: 'De un enunciado a un circuito' });
-  await expect(caso.getByText(/32 filas/)).toBeVisible();
-  const before = await caso.locator('p[aria-live]').textContent();
-  expect(before).toMatch(/\d+ compuertas/);
-  await caso.getByRole('button', { name: 'Solo NAND' }).click();
-  await expect(caso.getByRole('button', { name: 'Solo NAND' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(caso.getByRole('img', { name: /solo con compuertas NAND/ })).toBeVisible();
-  expect(await caso.locator('p[aria-live]').textContent()).not.toBe(before);
+  const demos = page.getByRole('group', { name: 'Capacidades de LogicLab' });
+  const nand = demos.getByRole('button', { name: 'Ver: Compuertas universales' });
+  await nand.click();
+  await expect(nand).toHaveAttribute('aria-current', 'true');
+  await expect(demos.getByText(/hecho solo con NAND/)).toBeVisible();
 
   // FAQ con teclado
   const q = page.getByText('¿Necesito crear una cuenta?');
   await q.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByText('No. Todo se calcula en tu navegador')).toBeVisible();
+  await expect(page.getByText(/^No\. Todo se calcula en tu navegador/)).toBeVisible();
 
   // llamada final
   await page.getByRole('link', { name: 'Ir al editor' }).click();
@@ -342,6 +339,7 @@ test('fase 2: la página de inicio mantiene un solo h1 y sin desborde', async ({
 });
 
 test('fase 3: la demo se maneja con teclado y abre su circuito en el editor', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/#/');
   const demo = page.getByLabel('Demostración con un circuito real');
   await demo.getByRole('switch', { name: 'Entrada A' }).focus();

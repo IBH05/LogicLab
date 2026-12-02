@@ -102,14 +102,14 @@ test('registro, importación, circuito, historial, contraseña, exportación y b
     expect(exported.historial).toHaveLength(1);
     expect(exported.usuario.password_hash).toBeUndefined();
 
-    await page.getByLabel('Menú de usuario de Estudiante de prueba').click();
+    await page.locator('summary').filter({ hasText: 'Estudiante de prueba' }).click();
     await page.getByRole('button', { name: 'Cerrar sesión', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Acceso a LogicLab' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Bienvenido de nuevo' })).toBeVisible();
     await signIn(page, correo, password);
     await page.getByRole('button', { name: 'Borrar mi cuenta' }).click();
     await page.getByLabel('Contraseña para borrar la cuenta').fill(password);
     await page.getByRole('button', { name: 'Confirmar borrado' }).click();
-    await expect(page.getByRole('heading', { name: 'Acceso a LogicLab' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Bienvenido de nuevo' })).toBeVisible();
     expect((await page.request.get('/api/auth/yo')).status()).toBe(401);
   } finally {
     await page.request.delete('/api/cuenta', { headers, data: { password } });
@@ -214,7 +214,7 @@ test('axe WCAG A/AA cubre rutas públicas, error de acceso, cuenta y vista previ
   test.skip(!withApi || info.project.name !== 'chromium', 'Las vistas autenticadas requieren la API local.');
   const routes = [
     ['', 'Aprende lógica digital construyendo circuitos'], ['calculadora', 'Calculadora booleana'], ['editor', 'Editor de circuitos lógicos'],
-    ['ejercicios', 'Ejercicios'], ['acceso', 'Acceso a LogicLab'], ['cuenta', 'Mi cuenta'],
+    ['ejercicios', 'Ejercicios'], ['acceso', 'Bienvenido de nuevo'], ['cuenta', 'Mi cuenta'],
     ['privacidad', 'Aviso de privacidad'], ['mis-ejercicios', 'Mis ejercicios'], ['e/AAAAAAAAAA', 'Ejercicio por enlace'],
   ];
   for (const [path, title] of routes) {

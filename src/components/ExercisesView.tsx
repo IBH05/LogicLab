@@ -15,7 +15,7 @@ import {
 import { CircuitEditor } from './CircuitEditor';
 import { KarnaughView } from './KarnaughView';
 import { PATH_ORDER, UNITS, nextAfter, nextRecommended, unitOf, unitProgress, unitStatus } from '../logic/path';
-import { Badge, Button } from './ui';
+import { Badge, Button, buttonClass } from './ui';
 
 export type ExerciseAttempt = { respuesta: Answer; duracionMs: number; pistasUsadas: number; vioSolucion: boolean };
 type OnVerdict = (verdict: Verdict, answer?: Answer) => void;
@@ -56,7 +56,7 @@ function TruthExercise({ ex, onVerdict }: { ex: Exercise; onVerdict: OnVerdict }
           </tr>
         ))}</tbody>
       </table>
-      <button onClick={() => onVerdict(checkTruthAnswer(ex, answers), answers.every((value): value is Bit => value !== null) ? { salidas: answers } : undefined)} className="mt-3 px-4 py-2 rounded-lg bg-brand-600 text-white font-medium hover:bg-brand-700">Comprobar</button>
+      <button onClick={() => onVerdict(checkTruthAnswer(ex, answers), answers.every((value): value is Bit => value !== null) ? { salidas: answers } : undefined)} className={buttonClass('primary', 'md', 'mt-3')}>Comprobar</button>
     </div>
   );
 }
@@ -77,7 +77,7 @@ function ExpressionExercise({ ex, onVerdict }: { ex: Exercise; onVerdict: OnVerd
       <div className="flex flex-wrap gap-2">
         <input id={inputId} ref={ref} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => e.key === 'Enter' && onVerdict(checkExpressionAnswer(ex, text), text.trim() ? { texto: text } : undefined)}
           placeholder="Z = B + T'*S*(P+M)" className="flex-1 min-w-52 px-3 py-2 border border-line-strong rounded-lg font-mono bg-canvas" />
-        <button onClick={() => onVerdict(checkExpressionAnswer(ex, text), text.trim() ? { texto: text } : undefined)} className="px-4 py-2 rounded-lg bg-brand-600 text-white font-medium hover:bg-brand-700">Comprobar</button>
+        <button onClick={() => onVerdict(checkExpressionAnswer(ex, text), text.trim() ? { texto: text } : undefined)} className={buttonClass('primary')}>Comprobar</button>
       </div>
       <div className="mt-2 flex flex-wrap gap-1" aria-label="Teclado de símbolos">
         {tokens.map(t => <button key={t} onClick={() => insert(t)} aria-label={`Insertar ${t}`} className="min-w-9 h-9 px-2 rounded border border-line-strong bg-surface hover:bg-layer font-mono">{t}</button>)}
@@ -111,7 +111,7 @@ function CircuitExercise({ ex, onVerdict, preview }: { ex: Exercise; onVerdict: 
   return (
     <div>
       <CircuitEditor key={ex.id} initial={initial} storageKey={preview ? null : `logiclab.ex.${ex.id}`} lockIO allowedGates={ex.allowedGates} showBuilder={false} showAnalysis={false} height={360} onChange={onChange} />
-      <button onClick={check} className="mt-3 px-4 py-2 rounded-lg bg-brand-600 text-white font-medium hover:bg-brand-700">Comprobar circuito</button>
+      <button onClick={check} className={buttonClass('primary', 'md', 'mt-3')}>Comprobar circuito</button>
     </div>
   );
 }
@@ -131,6 +131,7 @@ export function ExercisesView() {
   const [remote, setRemote] = useState<{ owner: string; keys: string[]; status: 'ready' | 'offline' }>();
   const [syncMessage, setSyncMessage] = useState('');
   const serial = useRef(0);
+  const practice = useRef<HTMLDivElement>(null);
   const solved = owner ? remote?.owner === owner ? remote.keys : loadProgress(owner) : localSolved;
   const shared = user ? readSharedLinks(user.id) : [];
 
@@ -141,6 +142,8 @@ export function ExercisesView() {
     setCurrentId(id); setRevision(value => value + 1);
     const u = unitOf(id);
     if (u) setOpen(o => new Set(o).add(u.id));
+    // En pantallas angostas el ejercicio queda debajo de la ruta: se lleva a la vista.
+    if (window.matchMedia('(max-width: 1023px)').matches) requestAnimationFrame(() => practice.current?.scrollIntoView());
   };
   const toggleUnit = (id: string) => setOpen(o => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const onSolved = () => {
@@ -202,7 +205,7 @@ export function ExercisesView() {
 
   return (
     <div className="grid lg:grid-cols-[19rem_1fr] gap-6 items-start">
-      <aside aria-label="Ruta de aprendizaje" className="bg-surface rounded-xl border border-line p-4 lg:sticky lg:top-16">
+      <aside aria-label="Ruta de aprendizaje" className="bg-surface rounded-xl border border-line p-4 lg:sticky lg:top-20">
         <h2 className="font-semibold mb-1">Ruta de aprendizaje</h2>
         <p className="text-xs text-muted mb-2">{done} de {PATH_ORDER.length} resueltos · {owner && remote?.owner === owner && remote.status === 'ready' ? 'se guarda en tu cuenta' : 'se guarda en este navegador'}</p>
         <div className="h-1.5 bg-line rounded mb-3" role="progressbar" aria-label="Progreso total" aria-valuemin={0} aria-valuemax={PATH_ORDER.length} aria-valuenow={done}>
@@ -281,6 +284,7 @@ export function ExercisesView() {
       </aside>
 
 
+      <div ref={practice} className="min-w-0 scroll-mt-20">
       <ExercisePractice key={ex.id + ':' + revision} exercise={ex} onSolved={onSolved} onAnswer={onAnswer} afterSolved={solved.includes(ex.id) && (
         <section className="mt-3 p-3 rounded-lg bg-brand-50 border border-brand-200 text-sm" aria-label="Siguiente paso">
           {unitDone && exUnit && <p className="mb-2 flex items-center gap-2 font-semibold text-brand-900"><PartyPopper className="h-4 w-4" aria-hidden="true" />¡Unidad completada: {exUnit.title}!</p>}
@@ -289,6 +293,7 @@ export function ExercisesView() {
             : <p className="text-brand-900">{done === PATH_ORDER.length ? '¡Terminaste toda la ruta!' : 'No quedan más ejercicios por resolver en la ruta.'}</p>}
         </section>
       )} />
+      </div>
     </div>
   );
 }
@@ -339,10 +344,10 @@ export function ExercisePractice({ exercise: ex, preview = false, onSolved, onAn
         {!revealed && verdict?.status === 'ok' && afterSolved}
 
         <div className="mt-5 flex flex-wrap gap-2">
-          <button disabled={hints >= ex.hints.length} onClick={() => setHints(h => h + 1)} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-line-strong hover:bg-canvas disabled:opacity-40">
+          <button disabled={hints >= ex.hints.length} onClick={() => setHints(h => h + 1)} className={buttonClass('secondary')}>
             <Lightbulb className="w-4 h-4" /> Pista ({hints}/{ex.hints.length})
           </button>
-          <button onClick={() => { if (revealed || confirm('Si ves la solución, el ejercicio ya no contará como resuelto. ¿Continuar?')) setRevealed(true); }} className="px-3 py-1.5 rounded-lg border border-line-strong hover:bg-canvas">Ver solución</button>
+          <button onClick={() => { if (revealed || confirm('Si ves la solución, el ejercicio ya no contará como resuelto. ¿Continuar?')) setRevealed(true); }} className={buttonClass('secondary')}>Ver solución</button>
         </div>
         {hints > 0 && <ol className="mt-3 list-decimal pl-5 space-y-1 text-sm text-ink">{ex.hints.slice(0, hints).map((h, i) => <li key={i}>{h}</li>)}</ol>}
         {revealed && (

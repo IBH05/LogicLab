@@ -11,6 +11,7 @@ import {
 import { CircuitAnalysis } from './CircuitAnalysis';
 import { GATE_W, GateBody, IO_W, inPin, ioColor, outPin, size, wirePath } from './CircuitDiagram';
 import { CircuitLibrary } from './CircuitLibrary';
+import { buttonClass } from './ui';
 import { TUTORIAL_STEPS } from '../logic/tutorial';
 
 // ───────────────────────── Geometría y símbolos ─────────────────────────
@@ -442,16 +443,16 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
         {tourStep && tour !== null && (
           <section aria-label="Tutorial guiado" className="p-4 bg-warn-bg border-b border-warn-line">
             <div className="flex flex-wrap items-start gap-3 justify-between">
-              <div className="min-w-0 flex-1">
+              <div className="min-w-60 flex-1">
                 <p className="text-xs font-semibold uppercase text-warn-strong">Tutorial · Paso {tour + 1} de {TUTORIAL_STEPS.length}</p>
                 <h2 className="text-lg font-bold text-ink">{tourStep.title}</h2>
                 <p aria-live="polite" className="text-sm text-ink mt-1">{tourStep.text}</p>
                 {tourDone && <p role="status" className="mt-2 text-sm font-semibold text-success-ink">✓ ¡Hecho!</p>}
               </div>
-              <div className="flex gap-2 shrink-0">
-                <button onClick={finishTour} className="px-3 py-1.5 rounded-lg border border-line-focus bg-surface hover:bg-canvas text-sm">{tour === TUTORIAL_STEPS.length - 1 ? 'Cerrar' : 'Omitir tutorial'}</button>
-                <button disabled={tour === 0} onClick={() => setTour(tour - 1)} className="px-3 py-1.5 rounded-lg border border-line-focus bg-surface hover:bg-canvas text-sm disabled:opacity-40">Anterior</button>
-                <button onClick={() => (tour === TUTORIAL_STEPS.length - 1 ? finishTour() : setTour(tour + 1))} className="px-3 py-1.5 rounded-lg bg-brand-600 text-white hover:bg-brand-700 text-sm font-medium">{tour === TUTORIAL_STEPS.length - 1 ? 'Finalizar' : tourDone || !tourStep.done ? 'Siguiente' : 'Saltar paso'}</button>
+              <div className="flex flex-wrap gap-2">
+                <button onClick={finishTour} className={buttonClass('secondary')}>{tour === TUTORIAL_STEPS.length - 1 ? 'Cerrar' : 'Omitir tutorial'}</button>
+                <button disabled={tour === 0} onClick={() => setTour(tour - 1)} className={buttonClass('secondary')}>Anterior</button>
+                <button onClick={() => (tour === TUTORIAL_STEPS.length - 1 ? finishTour() : setTour(tour + 1))} className={buttonClass('primary')}>{tour === TUTORIAL_STEPS.length - 1 ? 'Finalizar' : tourDone || !tourStep.done ? 'Siguiente' : 'Saltar paso'}</button>
               </div>
             </div>
             <div className="mt-3 h-1.5 bg-warn-line rounded" aria-hidden="true"><div className="h-full bg-warn-ink rounded transition-all" style={{ width: `${((tour + 1) / TUTORIAL_STEPS.length) * 100}%` }} /></div>
@@ -489,9 +490,21 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
           <ToolBtn icon={<ZoomIn className="w-4 h-4" />} label="Acercar" onClick={() => setZoom(z => Math.min(1.8, +(z + 0.15).toFixed(2)))} />
           <label className="flex items-center gap-1 text-xs ml-2"><input type="checkbox" checked={showNames} onChange={e => setShowNames(e.target.checked)} /> Nombres</label>
           <span className="mx-1 w-px h-5 bg-line-strong" aria-hidden="true" />
-          <ToolBtn icon={<Download className="w-4 h-4" />} label="SVG" onClick={exportSvg} disabled={!circuit.nodes.length} />
-          <ToolBtn icon={<Download className="w-4 h-4" />} label="PNG" onClick={exportPng} disabled={!circuit.nodes.length} />
-          <ToolBtn icon={<Download className="w-4 h-4" />} label="JSON" onClick={() => download('circuito.json', new Blob([serializeCircuit(circuit)], { type: 'application/json' }))} disabled={!circuit.nodes.length} />
+          <details className="relative" onKeyDown={event => {
+            if (event.key !== 'Escape') return;
+            event.stopPropagation();
+            event.currentTarget.open = false;
+            event.currentTarget.querySelector('summary')?.focus();
+          }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}>
+            <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-lg border border-line-strong bg-surface px-2 py-1.5 text-xs hover:bg-layer">
+              <Download className="w-4 h-4" aria-hidden="true" />Exportar ▾
+            </summary>
+            <div tabIndex={-1} className="max-sm:static absolute left-0 z-20 mt-1 flex w-40 flex-col gap-1 rounded-control border border-line bg-surface p-1 shadow-raised" onClick={event => { event.currentTarget.closest('details')!.open = false; }}>
+              <ToolBtn icon={<Download className="w-4 h-4" />} label="SVG" onClick={exportSvg} disabled={!circuit.nodes.length} />
+              <ToolBtn icon={<Download className="w-4 h-4" />} label="PNG" onClick={exportPng} disabled={!circuit.nodes.length} />
+              <ToolBtn icon={<Download className="w-4 h-4" />} label="JSON" onClick={() => download('circuito.json', new Blob([serializeCircuit(circuit)], { type: 'application/json' }))} disabled={!circuit.nodes.length} />
+            </div>
+          </details>
           <ToolBtn icon={<Upload className="w-4 h-4" />} label="Abrir JSON" onClick={() => fileRef.current?.click()} />
           {showAnalysis && <ToolBtn icon={<Lightbulb className="w-4 h-4" />} label="Tutorial" onClick={startTour} />}
           <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" aria-label="Archivo de circuito JSON" onChange={e => { const f = e.target.files?.[0]; if (f) importJson(f); e.target.value = ''; }} />
@@ -659,8 +672,8 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
               <input value={exprText} onChange={e => setExprText(e.target.value)} onKeyDown={e => e.key === 'Enter' && buildFromText(exprText)}
                 placeholder="Z = B + T'*S*(P+M)" className="mt-1 w-full px-3 py-2 border border-line-strong rounded-lg font-mono bg-canvas" />
             </label>
-            <button onClick={() => buildFromText(exprText)} className="px-4 py-2 rounded-lg bg-brand-600 text-white font-medium hover:bg-brand-700">Dibujar circuito</button>
-            <button onClick={() => buildFromText(exprText, true)} className="px-4 py-2 rounded-lg border border-brand-300 text-brand-800 bg-brand-50 hover:bg-brand-100">Dibujar simplificado</button>
+            <button onClick={() => buildFromText(exprText)} className={buttonClass('primary')}>Dibujar circuito</button>
+            <button onClick={() => buildFromText(exprText, true)} className={buttonClass('secondary')}>Dibujar simplificado</button>
           </div>
           <div className="flex flex-wrap gap-2 items-center">
             <span className="text-xs uppercase font-semibold text-muted">Ejemplos:</span>
@@ -668,9 +681,9 @@ export function CircuitEditor({ initial, storageKey = STORAGE_KEY, allowedGates 
           </div>
           <div className="flex flex-wrap gap-2 items-center border-t border-line pt-3">
             <span className="text-xs uppercase font-semibold text-muted">Transformar el circuito actual:</span>
-            <button onClick={() => runTransform('simplify')} className="px-3 py-1.5 rounded-lg border border-line-strong hover:bg-canvas">Simplificar</button>
-            <button onClick={() => runTransform('NAND')} className="px-3 py-1.5 rounded-lg border border-line-strong hover:bg-canvas">Solo NAND</button>
-            <button onClick={() => runTransform('NOR')} className="px-3 py-1.5 rounded-lg border border-line-strong hover:bg-canvas">Solo NOR</button>
+            <button onClick={() => runTransform('simplify')} className={buttonClass('secondary')}>Simplificar</button>
+            <button onClick={() => runTransform('NAND')} className={buttonClass('secondary')}>Solo NAND</button>
+            <button onClick={() => runTransform('NOR')} className={buttonClass('secondary')}>Solo NOR</button>
             <span className="text-xs text-muted">Se pueden deshacer.</span>
           </div>
         </div>

@@ -1,16 +1,26 @@
-import { useId, useState, type FormEvent, type InputHTMLAttributes } from 'react';
+import { useId, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
 import { api, ApiFailure, errorMessage } from '../account/client';
 import { useAccount } from '../account/useAccount';
 import type { UserAccount } from '../shared/schemas';
-import { Button, Card, LinkButton, PageContainer, PageHeader } from './ui';
+import { Button, LinkButton, PageContainer } from './ui';
+import { EyeIcon, EyeOffIcon, LockIcon, MailIcon, UserIcon } from './Icons';
+import { AccessArt } from './AccessArt';
 
 export const accountControl = 'mt-1 min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 py-2 text-ink';
 
-export function AccountField({ label, error, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string }) {
+type FieldProps = InputHTMLAttributes<HTMLInputElement> & {
+  label: string; error?: string; icon?: (props: { className?: string; 'aria-hidden'?: 'true' }) => ReactNode; action?: ReactNode;
+};
+
+export function AccountField({ label, error, icon: Icon, action, ...props }: FieldProps) {
   const id = useId();
   return <div className="space-y-1">
-    <label className="block text-sm font-medium text-ink" htmlFor={id}>{label}</label>
-    <input className={accountControl} id={id} aria-invalid={!!error} aria-describedby={error ? id + '-error' : props['aria-describedby']} {...props} />
+    <label className="block text-sm font-semibold text-ink" htmlFor={id}>{label}</label>
+    <div className="group relative">
+      {Icon && <Icon className="pointer-events-none absolute left-3 top-1/2 mt-0.5 h-5 w-5 -translate-y-1/2 text-muted group-focus-within:text-brand-600" aria-hidden="true" />}
+      <input className={accountControl + (Icon ? ' min-h-12 pl-11' : '') + (action ? ' pr-14' : '')} id={id} aria-invalid={!!error} aria-describedby={error ? id + '-error' : props['aria-describedby']} {...props} />
+      {action && <div className="absolute right-1 top-1/2 mt-0.5 -translate-y-1/2">{action}</div>}
+    </div>
     {error && <p id={id + '-error'} className="text-sm font-medium text-danger-ink">{error}</p>}
   </div>;
 }
@@ -26,12 +36,14 @@ export default function AccessView() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [password, setPassword] = useState('');
+  const [visible, setVisible] = useState(false);
   const formId = useId();
   const switchMode = (next: boolean) => {
     setRegister(next);
     setErrors({});
     setMessage('');
     setPassword('');
+    setVisible(false);
   };
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -69,15 +81,21 @@ export default function AccessView() {
     finally { setBusy(false); }
   };
 
-  return <main>
-    <PageContainer className="space-y-4 py-8">
-      <PageHeader title="Acceso a LogicLab" description="Usa una cuenta para guardar tu práctica y continuar desde otro navegador." />
-      <Card className="max-w-lg space-y-5">
+  const length = password.normalize('NFKC').length;
+  return <main className="access-bg">
+    <PageContainer className="py-8 md:py-12">
+      <div className="reveal-in mx-auto grid max-w-5xl overflow-hidden rounded-3xl border border-line bg-surface shadow-raised lg:grid-cols-2">
+        <AccessArt />
+        <div className="space-y-5 p-6 sm:p-10">
+          <div>
+            <h1 className="text-3xl font-extrabold tracking-tight text-ink">{register ? 'Crea tu cuenta' : 'Bienvenido de nuevo'}</h1>
+            <p className="mt-1 text-sm text-muted">Usa una cuenta para guardar tu práctica y continuar desde otro navegador.</p>
+          </div>
         {user ? <LinkButton href="#/cuenta">Ir a Mi cuenta</LinkButton> : <>
-          <div role="tablist" aria-label="Opciones de acceso" className="flex gap-2">
+          <div role="tablist" aria-label="Opciones de acceso" className="grid grid-cols-2 gap-1 rounded-full bg-layer p-1">
             {[false, true].map(value => <Button key={String(value)} role="tab" type="button" id={formId + (value ? '-register' : '-login')}
               aria-selected={register === value} aria-controls={formId + '-panel'} tabIndex={register === value ? 0 : -1}
-              variant={register === value ? 'primary' : 'secondary'} disabled={busy} onClick={() => switchMode(value)}
+              variant="ghost" className={register === value ? 'rounded-full! bg-surface! shadow-card' : 'rounded-full! text-muted!'} disabled={busy} onClick={() => switchMode(value)}
               onKeyDown={e => {
                 if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
                 e.preventDefault();
@@ -91,10 +109,19 @@ export default function AccessView() {
               const key = (event.target as HTMLInputElement).name;
               if (key && errors[key]) setErrors(previous => ({ ...previous, [key]: '' }));
             }}>
-              {register && <AccountField key="name" label="Nombre" name="nombre" autoComplete="name" maxLength={120} required error={errors.nombre} />}
-              <AccountField label="Correo" name="correo" type="email" autoComplete={register ? 'email' : 'username'} maxLength={254} required error={errors.correo} />
-              <AccountField label="Contraseña" name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} maxLength={128} required
+              {register && <AccountField key="name" icon={UserIcon} label="Nombre" name="nombre" autoComplete="name" maxLength={120} required error={errors.nombre} />}
+              <AccountField icon={MailIcon} placeholder="tucorreo@ejemplo.com" label="Correo" name="correo" type="email" autoComplete={register ? 'email' : 'username'} maxLength={254} required error={errors.correo} />
+              <AccountField icon={LockIcon} action={<button type="button" aria-pressed={visible} aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                onClick={() => setVisible(!visible)} className="grid h-11 w-11 place-items-center rounded-control text-muted hover:text-brand-700">
+                {visible ? <EyeOffIcon className="h-5 w-5" aria-hidden="true" /> : <EyeIcon className="h-5 w-5" aria-hidden="true" />}
+              </button>} label="Contraseña" name="password" type={visible ? 'text' : 'password'} autoComplete={register ? 'new-password' : 'current-password'} maxLength={128} required
                 error={errors.password} value={password} onChange={e => setPassword(e.target.value)} />
+              {register && <div>
+                <div className="h-1.5 overflow-hidden rounded bg-layer" aria-hidden="true">
+                  <div className={'h-full rounded transition-all ' + (length >= 10 ? 'bg-success-solid' : 'bg-warn-accent')} style={{ width: `${Math.min(100, length * 10)}%` }} />
+                </div>
+                <p className="mt-1 text-xs text-muted">{length >= 10 ? 'Longitud suficiente.' : `Mínimo 10 caracteres (llevas ${length}).`}</p>
+              </div>}
               {register && <>
                 <label className="block text-sm font-medium text-ink">Rol autodeclarado
                   <select name="rol" className={accountControl}><option value="estudiante">Estudiante</option><option value="docente">Docente</option></select>
@@ -110,11 +137,13 @@ export default function AccessView() {
                 </div>
               </>}
               {message && <p role="alert" className="text-sm font-medium text-danger-ink">{message}</p>}
-              <Button type="submit" disabled={busy}>{busy ? 'Procesando…' : register ? 'Registrarme' : 'Entrar'}</Button>
+              <Button type="submit" size="lg" className="w-full" disabled={busy}>{busy ? 'Procesando…' : register ? 'Registrarme' : 'Entrar'}</Button>
             </form>
           </div>
         </>}
-      </Card>
+          <p className="border-t border-line pt-4 text-center text-sm text-muted">¿Solo quieres practicar? <a href="#/ejercicios" className="font-semibold text-brand-700 underline">Continuar como invitado</a></p>
+        </div>
+      </div>
     </PageContainer>
   </main>;
 }
